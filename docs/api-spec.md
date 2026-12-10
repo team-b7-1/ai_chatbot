@@ -186,6 +186,9 @@
 질문과 정답 시도를 모두 여기로 보낸다. 질문인지 정답 시도인지는 서버(AI)가 판단한다.
 
 ```json
+// 요청 헤더 (선택)
+Idempotency-Key: 3f6c2a9e-8b1d-4c3e-9f7a-2d5e1b0c4a88
+
 // 요청
 { "content": "다리가 네 개야?" }
 
@@ -207,6 +210,12 @@
   "message": { "seq": 8, "content": "기린이야?", "kind": "guess", "reply": "CORRECT", "reply_text": "정답입니다!", "created_at": "..." },
   "game": { "id": 12, "status": "success", "used_count": 8, "max_count": 20, "remaining_count": 12, "answer": "기린", "ended_at": "..." }
 }
+
+// 200: 20번째 입력에서 정답을 맞힘 (성공이 우선)
+{
+  "message": { "seq": 20, "content": "기린이야?", "kind": "guess", "reply": "CORRECT", "reply_text": "정답입니다!", "created_at": "..." },
+  "game": { "id": 12, "status": "success", "used_count": 20, "max_count": 20, "remaining_count": 0, "answer": "기린", "ended_at": "..." }
+}
 ```
 
 `reply` 값
@@ -219,12 +228,24 @@
 | `CORRECT` | 정답입니다! | 1회 |
 
 - 틀린 정답 시도는 `kind: "guess"`, `reply: "NO"`로 온다. 1회 차감.
-- 20번째 입력까지 못 맞히면 그 응답에서 `status`가 `failed`로 바뀌고 `answer`가 공개된다.
+- 정상 처리된 입력은 정답 여부와 관계없이 1회 차감한다.
+- 20번째 입력이 정답이면 `success`다 (`used_count: 20`, `remaining_count: 0`). 20번째 입력이 오답이나 답변 불가면 그 응답에서 `status`가 `failed`로 바뀌고 `answer`가 공개된다.
 - 프론트는 `game.status`가 `in_progress`가 아니면 결과 화면으로 넘어간다. 결과 화면 전용 API는 없다.
 
 에러: 400 `VALIDATION_ERROR`, 404 `NOT_FOUND`, 409 `GAME_ENDED`, 502 `AI_ERROR`, 504 `AI_TIMEOUT`
 
 AI 오류일 때는 질문을 게임 기록에 남기지 않고, 횟수도 그대로다. 실패 기록은 `ai_call_logs`에만 남는다.
+
+#### 재시도와 중복 차감 방지 (`Idempotency-Key`)
+
+응답을 못 받고 같은 질문을 다시 보낼 때 2번 차감되지 않게 한다. 예: 서버는 저장·차감했는데 네트워크가 끊긴 경우, 보내기 버튼을 두 번 누른 경우.
+
+- 프론트는 질문마다 새 UUID를 만들어 `Idempotency-Key` 헤더로 보낸다. 같은 질문을 다시 시도할 때는 같은 키를 보낸다.
+- 서버는 `game_messages`에서 (`game_id`, `idempotency_key`)를 찾는다.
+  - 이미 저장돼 있으면: AI를 부르지 않고 저장된 `message`와 현재 `game`을 200으로 돌려준다. 차감하지 않는다.
+  - 없으면 (처음이거나, 앞선 시도가 AI 오류로 저장되지 않았으면): 처음 온 것처럼 처리한다.
+- 헤더가 없으면 매번 새 입력으로 처리한다.
+- 프론트는 응답을 기다리는 동안 보내기 버튼을 막는다.
 
 ### 7. `POST /api/games/{game_id}/give-up`
 
@@ -365,12 +386,14 @@ def answer_turn(
 
 백엔드 처리 순서 (6번 API)
 
-1. 입력 검증, 게임 상태 확인 (진행 중인지, 본인 게임인지)
-2. `answer_turn` 호출. 예외면 차감 없이 502/504
-3. `is_correct`면 `reply = CORRECT`, 게임 `success`
-4. 아니면 `used_count + 1`. 20이 되면 게임 `failed`
-5. `game_messages`에 저장, `ai_call_logs`에 저장
-6. 응답
+1. 입력 검증, 본인 게임인지 확인
+2. `Idempotency-Key`가 있고 이미 저장된 키면 저장된 결과를 그대로 응답하고 끝 (차감 없음)
+3. 게임이 진행 중인지 확인. 끝났으면 409 `GAME_ENDED`
+4. `answer_turn` 호출. 예외면 저장·차감 없이 502/504
+5. `used_count + 1` (정답 여부와 관계없이)
+6. `is_correct`면 `reply = CORRECT`, 게임 `success`. 아니고 `used_count`가 20이면 게임 `failed`
+7. `game_messages`에 저장 (`idempotency_key` 포함), `ai_call_logs`에 저장
+8. 응답
 
 ## 7. 저장할 데이터 (테이블 6개)
 
@@ -382,7 +405,7 @@ SQLite와 PostgreSQL 둘 다 돌아가도록 두 DB에 공통으로 있는 타�
 | `categories` | id, code (unique), name, description | 최정윤 |
 | `words` | id, category_id, word, aliases (JSON 문자열), level (쉬움/보통/어려움), is_active | 최정윤 |
 | `games` | id, user_id, category_id, word_id, status, used_count, max_count (20), started_at, ended_at | 최정윤 |
-| `game_messages` | id, game_id, seq, content, kind (`question`/`guess`), reply, created_at | 최정윤 |
+| `game_messages` | id, game_id, seq, content, kind (`question`/`guess`), reply, idempotency_key (선택, `game_id`와 함께 unique), created_at | 최정윤 |
 | `ai_call_logs` | id, request_id, user_id, game_id, model, status (`success`/`timeout`/`error`), latency_ms, error_code, intent, confidence, reason, created_at | 이아인 |
 
 - 정답 단어는 `games.word_id`로 연결한다. 끝난 게임만 `words.word`를 응답에 넣는다.

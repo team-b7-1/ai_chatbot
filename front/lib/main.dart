@@ -10,6 +10,8 @@ part 'screens/auth_screen.dart';
 part 'screens/category_screen.dart';
 part 'screens/game_board_screen.dart';
 part 'screens/result_screen.dart';
+part 'screens/history_screen.dart';
+part 'screens/conversation_screen.dart';
 
 const ink = Color(0xff172b25);
 const green = Color(0xff215745);
@@ -57,6 +59,8 @@ enum Screen {
   categories,
   game,
   result,
+  history,
+  detail,
 }
 
 class GameApp extends StatefulWidget {
@@ -76,6 +80,8 @@ class _GameAppState extends State<GameApp> {
   final conversation = ScrollController();
   Json? user;
   Json? game;
+  Json stats = {};
+  List<Json> games = [];
   List<Json> availableCategories = [];
   Screen screen = Screen.login;
   bool loading = true;
@@ -144,7 +150,7 @@ class _GameAppState extends State<GameApp> {
 
   void go(Screen next) {
     screen = next;
-    if (![Screen.game, Screen.result, Screen.result].contains(next)) {
+    if (![Screen.game, Screen.result, Screen.detail].contains(next)) {
       setGameUrl();
     }
   }
@@ -205,7 +211,7 @@ class _GameAppState extends State<GameApp> {
     screen = data['status'] == 'active'
         ? Screen.game
         : fromHistory
-            ? Screen.result
+            ? Screen.detail
             : Screen.result;
   }
 
@@ -285,6 +291,22 @@ class _GameAppState extends State<GameApp> {
     });
   }
 
+  Future<void> history() => run(() async {
+        final (listed, totals) = await (
+          api.listing('/games', 'games'),
+          api.request('/games/stats')
+        ).wait;
+        games = listed.map(api.game).toList();
+        stats = GameApi.team
+            ? {
+                ...totals,
+                'failure': totals['failed'],
+                'give_up': totals['given_up']
+              }
+            : totals;
+        go(Screen.history);
+      });
+
   @override
   Widget build(BuildContext context) {
     final active = user != null;
@@ -309,6 +331,11 @@ class _GameAppState extends State<GameApp> {
                   icon: const Icon(Icons.add_circle_outline),
                 ),
                 IconButton(
+                  tooltip: '내 기록',
+                  onPressed: loading ? null : history,
+                  icon: const Icon(Icons.history),
+                ),
+                IconButton(
                   tooltip: '로그아웃',
                   onPressed: loading
                       ? null
@@ -316,6 +343,8 @@ class _GameAppState extends State<GameApp> {
                             await api.logout();
                             user = null;
                             game = null;
+                            games = [];
+                            stats = {};
                             resetInput();
                             go(Screen.login);
                           }),
@@ -390,6 +419,8 @@ class _GameAppState extends State<GameApp> {
         Screen.categories => this.categories(),
         Screen.game => const SizedBox.shrink(),
         Screen.result => this.result(),
+        Screen.history => this.historyPage(),
+        Screen.detail => this.detailPage(),
       };
 
   Widget heading(String title, [String? subtitle]) => Padding(
@@ -423,5 +454,17 @@ class _GameAppState extends State<GameApp> {
 
   void refreshScreen(VoidCallback update) => setState(update);
 
-
+  Widget gameSummary(Json data) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${category(data['category'])} · ${outcome(data['status'])}',
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          ),
+          Text(
+            '${dateLabel(data['ended_at'])} · 질문 ${data['used_count']} / ${data['max_count']}',
+          ),
+          if (data['answer'] != null) Text('정답  ${data['answer']}'),
+        ],
+      );
 }

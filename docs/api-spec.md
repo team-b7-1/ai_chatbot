@@ -86,14 +86,18 @@
 
 | 담당 | 맡는 것 |
 |---|---|
-| 김병현 (인증·공통) | 회원가입·로그인·JWT, `get_current_user`, 관리자 권한 확인(403). 공통 에러 응답, `request_id` 미들웨어, 422 → 400 변환. 관리자 API 11~14 |
-| 최정윤 (게임) | 게임 시작·입력·포기·조회·전적, 차감·종료 처리, `Idempotency-Key`, DB 모델, seed 스크립트, AI 결과·로그 저장 (`game_messages`, `ai_call_logs`) |
-| 이아인 (AI) | `answer_turn` 함수 (6장): 의도 판단, 예·아니오·답변 불가 판단, 판단 근거, 형식 검증·재시도·타임아웃, `AI_PROVIDER=mock` |
+| 김병현 (인증·공통) | 회원가입·로그인·JWT, `get_current_user`, 관리자 권한 확인(403). 공통 에러 응답, `request_id` 미들웨어, 422 → 400 변환. 관리자 API 11~14. 초기 데이터: `users`·`categories`·`words` 테이블, 단어 200개 목록(`app/data/words.json`), seed 스크립트 |
+| 최정윤 (게임) | 게임 시작·입력·포기·조회·전적, 차감·종료 처리, `Idempotency-Key`, 게임 테이블 (`games`, `game_messages`) |
+| 이아인 (AI) | `answer_turn` 함수 (6장): 의도 판단, 예·아니오·답변 불가 판단, 판단 근거, 형식 검증·재시도·타임아웃, `AI_PROVIDER=mock`. `ai_call_logs` 테이블과 저장 (AI 호출마다 1줄) |
 | 이나현 (프론트) | 화면 전체, `reply` 코드 → 화면 문구, 토큰 저장, `Idempotency-Key` 생성·재시도, 응답 대기 중 보내기 버튼 잠금 |
 | 신윤식 (인프라) | Docker, 배포·외부 URL, `/api/health`, `.env` 키 목록, 이 문서 관리 |
 
 - 관리자 API는 김병현이 맡는다. 권한 확인이 인증 쪽 일이고, 게임 쪽(최정윤) 분량이 많기 때문이다.
 - 관리자 게임 조회(12, 13번)는 최정윤의 게임 조회 함수를 가져다 쓴다 (사용자 조건만 뺌). 함수 이름·모양은 두 사람이 맞춘다.
+- DB 담당 나눔 (재분배안, 12/12 회의에서 확정): 테이블 6개 중 5개가 게임 쪽에 몰려 있어 나눈다.
+  - 김병현: `users`, `categories`, `words`, 단어 목록, seed. 게임 시작(5번)이 `words`를 쓰므로 `categories`·`words` 모델과 seed를 가장 먼저 넘긴다.
+  - 이아인: `ai_call_logs`. 형식 오류 재시도는 `answer_turn` 안에서만 보이므로 호출 기록도 그 안에서 저장한다.
+  - 최정윤: `games`, `game_messages`.
 
 ## 3. 인증
 
@@ -400,6 +404,9 @@ def answer_turn(
     history: list[dict],    # 이번 게임의 이전 문답 [{"content": "...", "reply": "YES"}], 최대 20개
     user_input: str,        # 이번 입력
     request_id: str,        # 로그용
+    db,                     # DB 세션. ai_call_logs 저장용
+    user_id: int,           # ai_call_logs 저장용
+    game_id: int,           # ai_call_logs 저장용
 ) -> dict:
     # 성공 시
     return {
@@ -415,6 +422,8 @@ def answer_turn(
 ```
 
 - `CORRECT`는 이 함수가 아니라 백엔드가 붙인다.
+- AI 회사를 부를 때마다 `ai_call_logs`에 1줄을 저장하고 **바로 확정(commit)한다**. 성공, 시간 초과, 오류, 형식 오류 재시도를 모두 남긴다. 게임 저장(7단계)과 같은 트랜잭션으로 묶지 않는다. 묶으면 AI 오류로 게임 저장이 취소될 때 실패 기록도 사라진다.
+- `ai_call_logs`와 `game_messages`는 다르다. `game_messages`는 차감된 입력만 1줄씩 남기고(사용자·관리자가 봄), `ai_call_logs`는 AI 호출 시도마다 남긴다(관리자만 봄, 실패·재시도 포함).
 - `.env`의 `AI_PROVIDER=mock`이면 키 없이 가짜 결과를 돌려준다. 백엔드·프론트는 AI 파트가 끝나기 전에도 mock으로 전체 흐름을 테스트한다.
 
 백엔드 처리 순서 (6번 API)
@@ -422,11 +431,11 @@ def answer_turn(
 1. 입력 검증, 본인 게임인지 확인
 2. `Idempotency-Key`가 있고 이미 저장된 키면 저장된 결과를 그대로 응답하고 끝 (차감 없음)
 3. 게임이 진행 중인지 확인. 끝났으면 409 `GAME_ENDED`
-4. `answer_turn` 호출. 예외면 저장·차감 없이 502/504
+4. `answer_turn` 호출 (이 안에서 `ai_call_logs` 저장). 예외면 게임 기록 저장·차감 없이 502/504. AI 호출 기록에는 실패가 남는다
 5. `used_count + 1`
 6. `is_correct`면 `reply = CORRECT`, 게임 `success`. 아니고 `used_count`가 20이면 게임 `failed`
    (판정 함수로 한 번 더 확인할지는 8장 확인 필요)
-7. `game_messages`에 저장 (`idempotency_key` 포함), `ai_call_logs`에 저장
+7. `game_messages`에 저장 (`idempotency_key`, `request_id` 포함)과 `games` 갱신을 한 번에 저장
 8. 응답
 
 ## 7. 저장할 데이터
@@ -436,13 +445,14 @@ SQLite와 PostgreSQL 둘 다 돌아가도록 두 DB에 공통으로 있는 타�
 | 테이블 | 칸 | 담당 |
 |---|---|---|
 | `users` | id, email (unique), password_hash, nickname, role (`user`/`admin`), created_at | 김병현 |
-| `categories` | id, code (unique), name, description | 최정윤 |
-| `words` | id, category_id, word, aliases (JSON 문자열), level (쉬움/보통/어려움), is_active. (`category_id`, `word`) unique | 최정윤 |
+| `categories` | id, code (unique), name, description | 김병현 |
+| `words` | id, category_id, word, aliases (JSON 문자열), level (쉬움/보통/어려움), is_active. (`category_id`, `word`) unique | 김병현 |
 | `games` | id, user_id, category_id, word_id, status, used_count, max_count (20), started_at, ended_at | 최정윤 |
-| `game_messages` | id, game_id, seq, content, kind (`question`/`guess`), reply, idempotency_key (선택), created_at. (`game_id`, `idempotency_key`) unique | 최정윤 |
-| `ai_call_logs` | id, request_id, user_id, game_id, model, status (`success`/`timeout`/`error`), latency_ms, error_code, intent, confidence, reason, created_at | 최정윤 저장, 이아인 값 제공 |
+| `game_messages` | id, game_id, seq, content, kind (`question`/`guess`), reply, idempotency_key (선택), request_id, created_at. (`game_id`, `idempotency_key`) unique | 최정윤 |
+| `ai_call_logs` | id, request_id, user_id, game_id, model, status (`success`/`timeout`/`error`), latency_ms, error_code, intent, confidence, reason, created_at | 이아인 |
 
 - 정답 단어는 `games.word_id`로 연결한다.
+- `game_messages.request_id`로 그 입력의 `ai_call_logs`를 찾는다. 관리자 게임 대화 내용(13번)의 문답별 판단 근거(`reason`)를 여기서 가져온다.
 
 ### 초기 데이터 넣기 (seed)
 
@@ -466,3 +476,4 @@ SQLite와 PostgreSQL 둘 다 돌아가도록 두 DB에 공통으로 있는 타�
 - [ ] 관리자 사용자 상세 새로고침용 `GET /api/admin/users/{user_id}` 추가 여부
 - [ ] 관리자 채팅 로그(13번) 화면: 회의 범위에는 있고 프로토타입에는 없음
 - [ ] 각 담당자: 자기 API의 요청·응답 예시가 구현 계획과 맞는지
+- [ ] DB 담당 재분배 (2장): `users`·`categories`·`words`·단어 목록·seed는 김병현, `ai_call_logs`는 이아인, `games`·`game_messages`는 최정윤

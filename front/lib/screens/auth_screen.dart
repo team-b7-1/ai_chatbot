@@ -51,8 +51,33 @@ extension _AuthScreen on _GameAppState {
                       onPressed: loading ? null : () => authenticate(signup),
                       child: Text(signup ? '가입하기' : '로그인'),
                     ),
+                    if (GameApi.demo && !signup)
+                      Wrap(
+                        children: [
+                          for (final (label, address) in [
+                            ('플레이어 데모', 'demo@example.com'),
+                            ('관리자 데모', 'admin@example.com'),
+                          ])
+                            TextButton(
+                              onPressed: loading
+                                  ? null
+                                  : () {
+                                      email.text = address;
+                                      password.text = 'demo';
+                                      authenticate(false);
+                                    },
+                              child: Text(label),
+                            ),
+                        ],
+                      ),
                     TextButton(
-                      onPressed: loading ? null : switchForm,
+                      onPressed: loading
+                          ? null
+                          : () => refreshScreen(() {
+                                password.clear();
+                                error = null;
+                                screen = signup ? Screen.login : Screen.signup;
+                              }),
                       child: Text(signup ? '로그인으로 돌아가기' : '회원가입'),
                     ),
                   ],

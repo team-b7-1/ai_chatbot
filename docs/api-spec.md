@@ -94,7 +94,7 @@
 
 - 관리자 API는 김병현이 맡는다. 권한 확인이 인증 쪽 일이고, 게임 쪽(최정윤) 분량이 많기 때문이다.
 - 관리자 게임 조회(12, 13번)는 최정윤의 게임 조회 함수를 가져다 쓴다 (사용자 조건만 뺌). 함수 이름·모양은 두 사람이 맞춘다.
-- DB 담당 나눔 (재분배안, 12/12 회의에서 확정): 테이블 6개 중 5개가 게임 쪽에 몰려 있어 나눈다.
+- DB 담당 나눔 (확정): 테이블 6개 중 5개가 게임 쪽에 몰려 있어 나눴다.
   - 김병현: `users`, `categories`, `words`, 단어 목록, seed. 게임 시작(5번)이 `words`를 쓰므로 `categories`·`words` 모델과 seed를 가장 먼저 넘긴다.
   - 이아인: `ai_call_logs`. 형식 오류 재시도는 `answer_turn` 안에서만 보이므로 호출 기록도 그 안에서 저장한다.
   - 최정윤: `games`, `game_messages`.
@@ -492,4 +492,3 @@ WHERE id = :game_id AND status = 'in_progress' AND used_count < max_count
 - [ ] 관리자 사용자 상세 새로고침용 `GET /api/admin/users/{user_id}` 추가 여부
 - [ ] 관리자 채팅 로그(13번) 화면: 회의 범위에는 있고 프로토타입에는 없음
 - [ ] 각 담당자: 자기 API의 요청·응답 예시가 구현 계획과 맞는지
-- [ ] DB 담당 재분배 (2장): `users`·`categories`·`words`·단어 목록·seed는 김병현, `ai_call_logs`는 이아인, `games`·`game_messages`는 최정윤

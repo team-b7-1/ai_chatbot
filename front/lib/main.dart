@@ -12,6 +12,7 @@ part 'screens/game_board_screen.dart';
 part 'screens/result_screen.dart';
 part 'screens/history_screen.dart';
 part 'screens/conversation_screen.dart';
+part 'screens/admin_users_screen.dart';
 
 const ink = Color(0xff172b25);
 const green = Color(0xff215745);
@@ -61,6 +62,7 @@ enum Screen {
   result,
   history,
   detail,
+  users,
 }
 
 class GameApp extends StatefulWidget {
@@ -81,7 +83,7 @@ class _GameAppState extends State<GameApp> {
   Json? user;
   Json? game;
   Json stats = {};
-  List<Json> games = [];
+  List<Json> games = [], users = [];
   List<Json> availableCategories = [];
   Screen screen = Screen.login;
   bool loading = true;
@@ -307,6 +309,11 @@ class _GameAppState extends State<GameApp> {
         go(Screen.history);
       });
 
+  Future<void> members() => run(() async {
+        users = await api.listing('/admin/users', 'users', paged: false);
+        go(Screen.users);
+      });
+
   @override
   Widget build(BuildContext context) {
     final active = user != null;
@@ -335,6 +342,12 @@ class _GameAppState extends State<GameApp> {
                   onPressed: loading ? null : history,
                   icon: const Icon(Icons.history),
                 ),
+                if (user!['role'] == 'admin')
+                  IconButton(
+                    tooltip: '관리자',
+                    onPressed: loading ? null : members,
+                    icon: const Icon(Icons.admin_panel_settings_outlined),
+                  ),
                 IconButton(
                   tooltip: '로그아웃',
                   onPressed: loading
@@ -344,6 +357,7 @@ class _GameAppState extends State<GameApp> {
                             user = null;
                             game = null;
                             games = [];
+                            users = [];
                             stats = {};
                             resetInput();
                             go(Screen.login);
@@ -421,6 +435,7 @@ class _GameAppState extends State<GameApp> {
         Screen.result => this.result(),
         Screen.history => this.historyPage(),
         Screen.detail => this.detailPage(),
+        Screen.users => this.usersPage(),
       };
 
   Widget heading(String title, [String? subtitle]) => Padding(

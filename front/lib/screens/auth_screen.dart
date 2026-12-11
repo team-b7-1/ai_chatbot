@@ -1,0 +1,65 @@
+part of '../main.dart';
+
+extension _AuthScreen on _GameAppState {
+  Widget auth(bool signup) => Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 470),
+          child: panel(
+            Form(
+              key: authForm,
+              child: AutofillGroup(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    heading(
+                        signup ? '회원가입' : '로그인', '스무 번의 질문으로 숨은 정답을 찾아보세요.'),
+                    TextFormField(
+                      controller: email,
+                      decoration: const InputDecoration(labelText: '이메일'),
+                      keyboardType: TextInputType.emailAddress,
+                      autofillHints: const [AutofillHints.email],
+                      validator: (value) => Policy.validateEmail(value?.trim()),
+                    ),
+                    const SizedBox(height: 14),
+                    if (signup) ...[
+                      TextFormField(
+                        controller: nickname,
+                        decoration: const InputDecoration(labelText: '닉네임'),
+                        validator: (value) =>
+                            Policy.validateNickname(value?.trim()),
+                      ),
+                      const SizedBox(height: 14),
+                    ],
+                    TextFormField(
+                      controller: password,
+                      obscureText: true,
+                      decoration: const InputDecoration(labelText: '비밀번호'),
+                      autofillHints: [
+                        signup
+                            ? AutofillHints.newPassword
+                            : AutofillHints.password,
+                      ],
+                      validator: signup
+                          ? Policy.validatePassword
+                          : (value) => value?.isNotEmpty == true
+                              ? null
+                              : '비밀번호를 입력해 주세요.',
+                      onFieldSubmitted: (_) => authenticate(signup),
+                    ),
+                    const SizedBox(height: 20),
+                    FilledButton(
+                      onPressed: loading ? null : () => authenticate(signup),
+                      child: Text(signup ? '가입하기' : '로그인'),
+                    ),
+                    TextButton(
+                      onPressed: loading ? null : switchForm,
+                      child: Text(signup ? '로그인으로 돌아가기' : '회원가입'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+}

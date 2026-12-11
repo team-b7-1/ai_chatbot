@@ -13,7 +13,7 @@ class ApiError implements Exception {
 }
 
 class GameApi {
-  static const demo = bool.fromEnvironment('DEMO_GAME_API', defaultValue: true);
+  static const demo = bool.fromEnvironment('DEMO_GAME_API');
   static const team = !bool.fromEnvironment('LOCAL_GAME_API');
   static const base = String.fromEnvironment('GAME_API_ORIGIN');
   static const _tokenKey =

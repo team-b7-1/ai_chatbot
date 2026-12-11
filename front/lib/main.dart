@@ -13,6 +13,7 @@ part 'screens/result_screen.dart';
 part 'screens/history_screen.dart';
 part 'screens/conversation_screen.dart';
 part 'screens/admin_users_screen.dart';
+part 'screens/admin_user_detail_screen.dart';
 
 const ink = Color(0xff172b25);
 const green = Color(0xff215745);
@@ -63,6 +64,8 @@ enum Screen {
   history,
   detail,
   users,
+  logs,
+  adminDetail,
 }
 
 class GameApp extends StatefulWidget {
@@ -82,8 +85,9 @@ class _GameAppState extends State<GameApp> {
   final conversation = ScrollController();
   Json? user;
   Json? game;
+  Json? selectedUser;
   Json stats = {};
-  List<Json> games = [], users = [];
+  List<Json> games = [], users = [], logs = [];
   List<Json> availableCategories = [];
   Screen screen = Screen.login;
   bool loading = true;
@@ -314,6 +318,22 @@ class _GameAppState extends State<GameApp> {
         go(Screen.users);
       });
 
+  Future<void> records(Json member) => run(() async {
+        final id = (member[GameApi.team ? 'id' : 'user_id']).toString();
+        final data = await Future.wait([
+          api.listing(
+              GameApi.team
+                  ? '/admin/games?user_id=$id'
+                  : '/admin/users/$id/games',
+              'games'),
+          api.listing('/admin/logs?user_id=$id', 'logs'),
+        ]);
+        selectedUser = member;
+        games = data[0].map(api.game).toList();
+        logs = data[1];
+        go(Screen.logs);
+      });
+
   @override
   Widget build(BuildContext context) {
     final active = user != null;
@@ -356,8 +376,10 @@ class _GameAppState extends State<GameApp> {
                             await api.logout();
                             user = null;
                             game = null;
+                            selectedUser = null;
                             games = [];
                             users = [];
+                            logs = [];
                             stats = {};
                             resetInput();
                             go(Screen.login);
@@ -435,7 +457,9 @@ class _GameAppState extends State<GameApp> {
         Screen.result => this.result(),
         Screen.history => this.historyPage(),
         Screen.detail => this.detailPage(),
+        Screen.adminDetail => this.detailPage(),
         Screen.users => this.usersPage(),
+        Screen.logs => this.logsPage(),
       };
 
   Widget heading(String title, [String? subtitle]) => Padding(

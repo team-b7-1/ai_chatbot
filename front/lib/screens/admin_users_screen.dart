@@ -15,6 +15,7 @@ extension _AdminUsersScreen on _GameAppState {
                 subtitle: Text(
                   '${member['email']} · 가입 ${dateLabel(member['created_at'])}',
                 ),
+                onTap: loading ? null : () => records(member),
                 trailing: const Icon(Icons.chevron_right),
               ),
             ),

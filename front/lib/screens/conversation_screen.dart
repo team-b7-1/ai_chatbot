@@ -7,8 +7,12 @@ extension _ConversationScreen on _GameAppState {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         TextButton(
-          onPressed: loading ? null : history,
-          child: const Text('← 내 기록으로'),
+          onPressed: loading
+              ? null
+              : screen == Screen.adminDetail
+                  ? () => refreshScreen(() => go(Screen.logs))
+                  : history,
+          child: Text(screen == Screen.adminDetail ? '← 사용자 기록으로' : '← 내 기록으로'),
         ),
         heading('${category(game!['category'])} 게임 대화 내역'),
         panel(gameSummary(game!)),

@@ -1,15 +1,28 @@
-.DEFAULT_GOAL := all
-
 all:
-	docker compose up --build -d
+	@mkdir -p ./data
+	@docker-compose up --build
 
-clean:
-	docker compose down
+clean :
+	-@docker stop $$(docker ps -aq)
+	-@docker rm $$(docker ps -aq)
+	-@docker rmi $$(docker images -aq)
+	-@docker volume rm $$(docker volume ls -q)
+	-@docker-compose down
+	-@docker image prune -af
+	-@docker network prune -f
+	-@docker network rm $$(docker network ls -q)
 
-fclean:
-	docker compose down --volumes
 
-re: clean
-	$(MAKE) all
+# clean :
+# @docker stop $$(docker ps -aq);
+# @docker rm $$(docker ps -aq);
+# @docker volume rm $$(docker volume ls -q);
+# @cd srcs && \
+# docker-compose down && \
+# docker image prune -af
+# @docker network prune -f
+fclean : clean
+
+re : fclean all
 
 .PHONY: all clean fclean re

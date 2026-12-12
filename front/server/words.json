@@ -1,0 +1,10 @@
+{
+  "동물": [
+    {"word": "강아지", "aliases": ["개"], "level": "쉬움"},
+    {"word": "고양이", "aliases": ["냥이"], "level": "쉬움"}
+  ],
+  "음식": [
+    {"word": "김치찌개", "aliases": [], "level": "쉬움"},
+    {"word": "된장찌개", "aliases": [], "level": "쉬움"}
+  ]
+}

@@ -1,0 +1,26 @@
+services:
+  app:
+    build:
+      context: .
+      args:
+        LOCAL_GAME_API: "${LOCAL_GAME_API:-false}"
+    ports:
+      - "127.0.0.1:${APP_PORT:-8000}:8000"
+    env_file:
+      - ./.env
+    volumes:
+      - games:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3).close()"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+volumes:
+  data:
+    driver: local
+    name: data
+    driver_opts:
+      type: none
+      device: ./data
+      o: bind
+  games:

@@ -1,31 +1,13 @@
 part of '../app.dart';
 
 extension _GameActions on _GameAppState {
-  void setGameUrl([String? id]) {
-    final uri = Uri.base;
-    final query = Map<String, String>.of(uri.queryParameters);
-    if (id == null) {
-      query.remove('game');
-    } else {
-      query['game'] = id;
+  Future<void> openHome({bool replace = false}) async {
+    if (user?['role'] == 'admin') {
+      await loadMembers(replace: replace);
+      return;
     }
-    web.window.history.replaceState(
-      null,
-      '',
-      uri.replace(queryParameters: query).toString(),
-    );
-  }
-
-  Future<void> openHome() async {
-    screen = Screen.categories;
+    go(Screen.categories, replace: replace);
     availableCategories = await api.categories();
-    final saved = Uri.base.queryParameters['game'];
-    final pattern = GameApi.team ? r'^[1-9][0-9]*$' : r'^[a-f0-9]{32}$';
-    if (saved != null && RegExp(pattern).hasMatch(saved)) {
-      await loadGame(saved, fromHistory: false);
-    } else {
-      setGameUrl();
-    }
   }
 
   void resetInput() {
@@ -34,14 +16,16 @@ extension _GameActions on _GameAppState {
     pendingQuestion = null;
   }
 
-  void showGame(Json data, {bool fromHistory = false}) {
+  void showGame(Json data, {bool fromHistory = false, bool replace = false}) {
     game = data;
-    setGameUrl(data['game_id'] as String);
-    screen = data['status'] == 'active'
-        ? Screen.game
-        : fromHistory
-            ? Screen.detail
-            : Screen.result;
+    go(
+      data['status'] == 'active'
+          ? Screen.game
+          : fromHistory
+              ? Screen.detail
+              : Screen.result,
+      replace: replace,
+    );
   }
 
   Future<void> loadGame(String id, {bool fromHistory = true}) async {
@@ -62,8 +46,7 @@ extension _GameActions on _GameAppState {
 
   Future<void> send() async {
     final content = question.text.trim();
-    if (content.isEmpty || content.length > Policy.messageMaxLength || loading)
-      return;
+    if (Policy.validateMessage(content) != null || loading) return;
     await run(() async {
       if (pendingQuestion != content || pendingId == null) {
         pendingQuestion = content;
@@ -83,7 +66,7 @@ extension _GameActions on _GameAppState {
       }
       final data = await api.send(game!, content, pendingId);
       resetInput();
-      showGame(data);
+      showGame(data, replace: true);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && conversation.hasClients) {
           conversation.jumpTo(conversation.position.maxScrollExtent);
@@ -93,6 +76,7 @@ extension _GameActions on _GameAppState {
   }
 
   Future<void> quit() async {
+    final id = game!['game_id'];
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -110,12 +94,14 @@ extension _GameActions on _GameAppState {
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true ||
+        !mounted ||
+        screen != Screen.game ||
+        game?['game_id'] != id) return;
     await run(() async {
-      final id = game!['game_id'];
       final result =
           api.game(await api.request('/games/$id/give-up', method: 'POST'));
-      showGame({...game!, ...result});
+      showGame({...game!, ...result}, replace: true);
       resetInput();
     });
   }

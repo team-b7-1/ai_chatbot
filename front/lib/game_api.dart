@@ -114,7 +114,13 @@ class GameApi {
   static Json _turn(Json item) => {
         ...item,
         'question': item['content'],
-        'reply': item['reply_text'],
+        'reply': switch (item['reply']) {
+          'YES' => '예',
+          'NO' => '아니오',
+          'UNANSWERABLE' => '예 또는 아니오로 답변할 수 없는 질문입니다.',
+          'CORRECT' => '정답입니다!',
+          _ => '답변을 표시할 수 없어요.',
+        },
       };
 
   // Keep the existing screen model stable for the local FastAPI and team API.
@@ -328,13 +334,6 @@ class _DemoApi {
               : yes
                   ? 'YES'
                   : 'NO',
-      'reply_text': correct
-          ? '정답입니다!'
-          : invalid
-              ? '예/아니오로 답변할 수 없는 질문입니다'
-              : yes
-                  ? '예'
-                  : '아니오',
       'created_at': _now(),
     };
     game['used_count'] = next;

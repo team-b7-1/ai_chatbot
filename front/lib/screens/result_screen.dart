@@ -43,7 +43,7 @@ extension _ResultScreen on _GameAppState {
               OutlinedButton(
                 onPressed: loading
                     ? null
-                    : () => refreshScreen(() => screen = Screen.detail),
+                    : () => refreshScreen(() => go(Screen.detail)),
                 child: const Text('이 판의 대화 보기'),
               ),
               TextButton(

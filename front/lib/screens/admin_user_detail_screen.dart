@@ -13,30 +13,56 @@ extension _AdminUserDetailScreen on _GameAppState {
             '게임 기록',
             style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
           ),
-          if (games.isEmpty) const Text('게임 기록이 없어요.'),
-          for (final entry in games)
-            panel(Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                gameSummary(entry),
-                if (GameApi.team)
-                  OutlinedButton(
-                    onPressed: loading
-                        ? null
-                        : () => run(() async {
-                              game = api.game(await api
-                                  .request('/admin/games/${entry['game_id']}'));
-                              go(Screen.adminDetail);
-                            }),
-                    child: const Text('대화 보기'),
-                  ),
-              ],
-            )),
           const SizedBox(height: 12),
+          if (games.isEmpty) const Text('게임 기록이 없어요.'),
+          if (games.isNotEmpty)
+            LayoutBuilder(
+              builder: (context, constraints) {
+                const gap = 16.0;
+                final maxWidth = constraints.maxWidth;
+                final preferredColumns = maxWidth >= 760
+                    ? 3
+                    : maxWidth >= 520
+                        ? 2
+                        : 1;
+                final columns = min(games.length, preferredColumns);
+                final cardWidth = (maxWidth - (columns - 1) * gap) / columns;
+                return Wrap(
+                  spacing: gap,
+                  children: [
+                    for (final entry in games)
+                      SizedBox(
+                        width: cardWidth,
+                        child: panel(
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              gameSummary(entry),
+                              if (GameApi.team) ...[
+                                const SizedBox(height: 12),
+                                OutlinedButton(
+                                  onPressed: loading
+                                      ? null
+                                      : () => run(() => loadAdminGame(
+                                            entry['game_id'] as String,
+                                          )),
+                                  child: const Text('대화 보기'),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+          const SizedBox(height: 24),
           const Text(
             'AI 호출 로그',
             style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
           ),
+          const SizedBox(height: 12),
           if (logs.isEmpty) const Text('AI 호출 기록이 없어요.'),
           for (final log in logs)
             panel(

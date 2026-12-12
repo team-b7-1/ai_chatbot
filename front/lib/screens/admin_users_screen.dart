@@ -5,7 +5,7 @@ extension _AdminUsersScreen on _GameAppState {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           heading('사용자 목록', '사용자별 게임 기록과 AI 호출 로그를 확인할 수 있어요.'),
-          if (users.isEmpty) const Text('등록된 사용자가 없어요.'),
+          if (users.isEmpty && !loading) const Text('표시할 다른 사용자가 없어요.'),
           for (final member in users)
             panel(
               ListTile(

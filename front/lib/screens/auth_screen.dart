@@ -14,23 +14,25 @@ extension _AuthScreen on _GameAppState {
                     heading(
                         signup ? '회원가입' : '로그인', '스무 번의 질문으로 숨은 정답을 찾아보세요.'),
                     TextFormField(
+                      style: inputTextStyle,
                       controller: email,
                       decoration: const InputDecoration(labelText: '이메일'),
                       keyboardType: TextInputType.emailAddress,
                       autofillHints: const [AutofillHints.email],
-                      validator: (value) => Policy.validateEmail(value?.trim()),
+                      validator: Policy.validateEmail,
                     ),
                     const SizedBox(height: 14),
                     if (signup) ...[
                       TextFormField(
+                        style: inputTextStyle,
                         controller: nickname,
                         decoration: const InputDecoration(labelText: '닉네임'),
-                        validator: (value) =>
-                            Policy.validateNickname(value?.trim()),
+                        validator: Policy.validateNickname,
                       ),
                       const SizedBox(height: 14),
                     ],
                     TextFormField(
+                      style: inputTextStyle,
                       controller: password,
                       obscureText: true,
                       decoration: const InputDecoration(labelText: '비밀번호'),
@@ -76,7 +78,7 @@ extension _AuthScreen on _GameAppState {
                           : () => refreshScreen(() {
                                 password.clear();
                                 error = null;
-                                screen = signup ? Screen.login : Screen.signup;
+                                go(signup ? Screen.login : Screen.signup);
                               }),
                       child: Text(signup ? '로그인으로 돌아가기' : '회원가입'),
                     ),

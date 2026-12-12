@@ -4,16 +4,19 @@ extension _AuthActions on _GameAppState {
   Future<void> restore() async {
     try {
       user = await api.request('/auth/me');
-      await openHome();
+      await restoreLocation(Uri.base);
     } on ApiError catch (e) {
       if (e.status == 401) {
         api.clearToken();
         user = null;
-        screen = Screen.login;
+        await restoreLocation(Uri.base);
       }
       if (e.status != 401) error = e.message;
     } finally {
-      if (mounted) refreshScreen(() => loading = false);
+      if (mounted) {
+        refreshScreen(() => loading = false);
+        restorePendingLocation();
+      }
     }
   }
 
@@ -28,11 +31,11 @@ extension _AuthActions on _GameAppState {
           body: {...body, 'nickname': nickname.text.trim()},
         );
         password.clear();
-        go(Screen.login);
+        go(Screen.login, replace: true);
       } else {
         user = await api.login(body);
         password.clear();
-        await openHome();
+        await openHome(replace: true);
       }
     });
   }

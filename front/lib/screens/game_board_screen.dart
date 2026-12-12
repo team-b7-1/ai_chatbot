@@ -95,9 +95,9 @@ extension _GameBoardScreen on _GameAppState {
                         children: [
                           Expanded(
                             child: TextField(
+                              style: inputTextStyle,
                               controller: question,
                               enabled: !loading,
-                              maxLength: Policy.messageMaxLength,
                               textInputAction: TextInputAction.send,
                               decoration: const InputDecoration(
                                 hintText: '질문이나 정답을 입력하세요',
@@ -109,7 +109,9 @@ extension _GameBoardScreen on _GameAppState {
                           ),
                           const SizedBox(width: 8),
                           FilledButton(
-                            onPressed: loading || question.text.trim().isEmpty
+                            onPressed: loading ||
+                                    Policy.validateMessage(question.text) !=
+                                        null
                                 ? null
                                 : send,
                             child: const Text('보내기'),
@@ -117,6 +119,9 @@ extension _GameBoardScreen on _GameAppState {
                         ],
                       ),
                       const SizedBox(height: 6),
+                      if (question.text.trim().runes.length >
+                          Policy.messageMaxLength)
+                        Text(Policy.validateMessage(question.text)!),
                       const Text('답변할 수 없는 질문과 정답 추측도 1회를 사용해요.'),
                     ],
                   ),

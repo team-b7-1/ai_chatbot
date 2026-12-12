@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:html' as web;
 import 'dart:math';
+import 'dart:ui' show FontVariation;
 
 import 'package:flutter/material.dart';
 
@@ -11,6 +13,7 @@ part 'actions/game_actions.dart';
 part 'actions/history_actions.dart';
 part 'actions/admin_users_actions.dart';
 part 'actions/admin_detail_actions.dart';
+part 'actions/navigation_actions.dart';
 
 part 'screens/auth_screen.dart';
 part 'screens/category_screen.dart';
@@ -85,15 +88,23 @@ class _GameAppState extends State<GameApp> {
   int? errorStatus;
   String? pendingId;
   String? pendingQuestion;
+  StreamSubscription<web.PopStateEvent>? browserNavigation;
+  Uri? pendingLocation;
+  bool restoringLocation = false;
 
   @override
   void initState() {
     super.initState();
+    browserNavigation = web.window.onPopState.listen((_) {
+      pendingLocation = Uri.base;
+      this.restorePendingLocation();
+    });
     this.restore();
   }
 
   @override
   void dispose() {
+    browserNavigation?.cancel();
     for (final controller in [email, password, nickname, question]) {
       controller.dispose();
     }
@@ -101,10 +112,10 @@ class _GameAppState extends State<GameApp> {
     super.dispose();
   }
 
-  void go(Screen next) {
+  void go(Screen next, {bool replace = false}) {
     screen = next;
-    if (![Screen.game, Screen.result, Screen.detail].contains(next)) {
-      this.setGameUrl();
+    if (!restoringLocation && pendingLocation == null) {
+      this.writeLocation(replace: replace);
     }
   }
 
@@ -125,48 +136,59 @@ class _GameAppState extends State<GameApp> {
         api.clearToken();
         user = null;
         password.clear();
-        screen = Screen.login;
+        go(Screen.login, replace: true);
       }
     } finally {
-      if (mounted) setState(() => loading = false);
+      if (mounted) {
+        setState(() => loading = false);
+        this.restorePendingLocation();
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final active = user != null;
+    final isAdmin = user?['role'] == 'admin';
+    final toolbarButtonStyle = IconButton.styleFrom(
+      foregroundColor: Colors.white,
+      disabledForegroundColor: Colors.white70,
+    );
     return Scaffold(
       appBar: AppBar(
         backgroundColor: ink,
         foregroundColor: Colors.white,
-        title: const Text(
-          GameApi.demo ? 'AI 스무고개 · 데모' : 'AI 스무고개',
-          style: TextStyle(fontWeight: FontWeight.bold),
+        title: Text(
+          isAdmin
+              ? (GameApi.demo ? '관리자 · 데모' : 'AI 스무고개 · 관리자')
+              : (GameApi.demo ? 'AI 스무고개 · 데모' : 'AI 스무고개'),
+          style: const TextStyle(fontWeight: FontWeight.bold),
         ),
         actions: active
             ? [
-                IconButton(
-                  tooltip: '새 게임',
-                  onPressed: loading
-                      ? null
-                      : () => setState(() {
-                            error = null;
-                            go(Screen.categories);
-                          }),
-                  icon: const Icon(Icons.add_circle_outline),
-                ),
-                IconButton(
-                  tooltip: '내 기록',
-                  onPressed: loading ? null : this.history,
-                  icon: const Icon(Icons.history),
-                ),
-                if (user!['role'] == 'admin')
+                if (!isAdmin) ...[
                   IconButton(
-                    tooltip: '관리자',
+                    style: toolbarButtonStyle,
+                    tooltip: '새 게임',
+                    onPressed:
+                        loading ? null : () => run(() => this.openHome()),
+                    icon: const Icon(Icons.add_circle_outline),
+                  ),
+                  IconButton(
+                    style: toolbarButtonStyle,
+                    tooltip: '내 기록',
+                    onPressed: loading ? null : this.history,
+                    icon: const Icon(Icons.history),
+                  ),
+                ] else
+                  IconButton(
+                    style: toolbarButtonStyle,
+                    tooltip: '사용자 목록',
                     onPressed: loading ? null : this.members,
                     icon: const Icon(Icons.admin_panel_settings_outlined),
                   ),
                 IconButton(
+                  style: toolbarButtonStyle,
                   tooltip: '로그아웃',
                   onPressed: loading
                       ? null
@@ -180,7 +202,7 @@ class _GameAppState extends State<GameApp> {
                             logs = [];
                             stats = {};
                             this.resetInput();
-                            go(Screen.login);
+                            go(Screen.login, replace: true);
                           }),
                   icon: const Icon(Icons.logout),
                 ),
@@ -306,17 +328,21 @@ class _GameAppState extends State<GameApp> {
       );
 }
 
-Widget buildGameApp() =>
-      MaterialApp(
-        title: 'AI 스무고개',
-        debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          useMaterial3: true,
-          colorScheme: ColorScheme.fromSeed(seedColor: green, primary: green),
-          scaffoldBackgroundColor: canvas,
-          inputDecorationTheme: const InputDecorationTheme(
-            border: OutlineInputBorder(),
-          ),
+const inputTextStyle = TextStyle(
+  fontFamily: 'NotoSansKR',
+  fontVariations: [FontVariation('wght', 400)],
+);
+
+Widget buildGameApp() => MaterialApp(
+      title: 'AI 스무고개',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(seedColor: green, primary: green),
+        scaffoldBackgroundColor: canvas,
+        inputDecorationTheme: const InputDecorationTheme(
+          border: OutlineInputBorder(),
         ),
-        home: const GameApp(),
-      );
+      ),
+      home: const GameApp(),
+    );

@@ -1,4 +1,4 @@
-part of '../main.dart';
+part of '../app.dart';
 
 extension _AuthScreen on _GameAppState {
   Widget auth(bool signup) => Center(

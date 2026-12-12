@@ -1,4 +1,4 @@
-part of '../main.dart';
+part of '../app.dart';
 
 extension _AdminUsersScreen on _GameAppState {
   Widget usersPage() => Column(

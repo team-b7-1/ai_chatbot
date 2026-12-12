@@ -1,4 +1,4 @@
-part of '../main.dart';
+part of '../app.dart';
 
 extension _HistoryScreen on _GameAppState {
   Widget historyPage() => Column(

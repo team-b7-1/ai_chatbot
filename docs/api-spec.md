@@ -88,7 +88,7 @@
 |---|---|
 | 김병현 (인증·공통) | 회원가입·로그인·JWT, `get_current_user`, 관리자 권한 확인(403). 공통 에러 응답, `request_id` 미들웨어, 422 → 400 변환. 관리자 API 11~14. 초기 데이터: `users`·`categories`·`words` 테이블, 단어 200개 목록(`app/data/words.json`), seed 스크립트 |
 | 최정윤 (게임) | 게임 시작·입력·포기·조회·전적, 차감·종료 처리, `Idempotency-Key`, 게임 테이블 (`games`, `game_messages`) |
-| 이아인 (AI) | `answer_turn` 함수 (6장): 의도 판단, 예·아니오·답변 불가 판단, 판단 근거, 형식 검증·재시도·타임아웃, `AI_PROVIDER=mock`. `ai_call_logs` 테이블과 저장 (AI 호출마다 1줄) |
+| 이아인 (AI) | `answer_turn` 함수 (6장): 의도 판단, 예·아니오·답변 불가 판단, 판단 근거, 형식 검증·재시도·타임아웃, `AI_PROVIDER=mock`. AI 호출 로그(JSON 파일) 기록 (AI 호출마다 1줄) |
 | 이나현 (프론트) | 화면 전체, `reply` 코드 → 화면 문구, 토큰 저장, `Idempotency-Key` 생성·재시도, 응답 대기 중 보내기 버튼 잠금 |
 | 신윤식 (인프라) | Docker, 배포·외부 URL, `/api/health`, `.env` 키 목록, 이 문서 관리 |
 
@@ -96,7 +96,6 @@
 - 관리자 게임 조회(12, 13번)는 최정윤의 게임 조회 함수를 가져다 쓴다 (사용자 조건만 뺌). 함수 이름·모양은 두 사람이 맞춘다.
 - DB 담당 나눔 (확정): 테이블 6개 중 5개가 게임 쪽에 몰려 있어 나눴다.
   - 김병현: `users`, `categories`, `words`, 단어 목록, seed. 게임 시작(5번)이 `words`를 쓰므로 `categories`·`words` 모델과 seed를 가장 먼저 넘긴다.
-  - 이아인: `ai_call_logs`. 형식 오류 재시도는 `answer_turn` 안에서만 보이므로 호출 기록도 그 안에서 저장한다.
   - 최정윤: `games`, `game_messages`.
 
 ## 3. 인증
@@ -358,7 +357,7 @@ Idempotency-Key: 3f6c2a9e-8b1d-4c3e-9f7a-2d5e1b0c4a88
 
 ### 13. `GET /api/admin/games/{game_id}`
 
-응답은 8번과 같고 `user`가 붙는다. 메시지마다 AI 판단 근거를 붙인다.
+응답은 8번과 같고 `user`가 붙는다. 메시지마다 AI 판단 근거를 붙인다. 판단 근거는 AI 호출 로그 파일에서 읽는다. 읽는 방법은 12/15 회의에서 이아인 발표 후 확정.
 
 ```json
 { "seq": 1, "content": "포유류야?", "kind": "question", "reply": "YES", "reason": "기린은 포유류", "created_at": "..." }
@@ -367,6 +366,8 @@ Idempotency-Key: 3f6c2a9e-8b1d-4c3e-9f7a-2d5e1b0c4a88
 ### 14. `GET /api/admin/logs`
 
 쿼리: `user_id`, `game_id`, `status`, `limit`, `offset` (모두 선택)
+
+데이터는 AI 호출 로그 파일에서 읽는다. 읽는 방법은 12/15 회의에서 이아인 발표 후 확정.
 
 ```json
 // 200
@@ -394,19 +395,17 @@ Idempotency-Key: 3f6c2a9e-8b1d-4c3e-9f7a-2d5e1b0c4a88
 
 ## 6. AI 파트 내부 함수 계약
 
-AI 파트(이아인)는 HTTP API가 아니라 백엔드가 부르는 함수를 만든다. 무엇을 어떻게 판단하는지는 [game-rules 3·4·7장](game-rules.md#7-시스템-프롬프트), 여기서는 주고받는 모양만 정한다.
+AI 파트(이아인)는 HTTP API가 아니라 백엔드가 부르는 함수를 만든다. 매 입력을 따로 묻는다. 이전 문답은 보내지 않는다 (12/12 회의 결정). 무엇을 어떻게 판단하는지는 [game-rules 3·4·7장](game-rules.md#7-시스템-프롬프트), 여기서는 주고받는 모양만 정한다.
 
 ```python
 def answer_turn(
     category: str,          # "동물"
     answer: str,            # "기린"
     aliases: list[str],     # 정답으로 인정할 동의어
-    history: list[dict],    # 이번 게임의 이전 문답 [{"content": "...", "reply": "YES"}], 최대 20개
     user_input: str,        # 이번 입력
-    request_id: str,        # 로그용
-    db,                     # DB 세션. ai_call_logs 저장용
-    user_id: int,           # ai_call_logs 저장용
-    game_id: int,           # ai_call_logs 저장용
+    request_id: str,        # 로그 공통 필드
+    user_id: int,           # 로그 공통 필드
+    game_id: int,           # 로그 공통 필드
 ) -> dict:
     # 성공 시
     return {
@@ -422,16 +421,15 @@ def answer_turn(
 ```
 
 - `CORRECT`는 이 함수가 아니라 백엔드가 붙인다.
-- AI 회사를 부를 때마다 `ai_call_logs`에 1줄을 저장하고 **바로 확정(commit)한다**. 성공, 시간 초과, 오류, 형식 오류 재시도를 모두 남긴다. 게임 저장(7단계)과 같은 트랜잭션으로 묶지 않는다. 묶으면 AI 오류로 게임 저장이 취소될 때 실패 기록도 사라진다.
-- `ai_call_logs`와 `game_messages`는 다르다. `game_messages`는 차감된 입력만 1줄씩 남기고(사용자·관리자가 봄), `ai_call_logs`는 AI 호출 시도마다 남긴다(관리자만 봄, 실패·재시도 포함).
-- `.env`의 `AI_PROVIDER=mock`이면 키 없이 가짜 결과를 돌려준다. 백엔드·프론트는 AI 파트가 끝나기 전에도 mock으로 전체 흐름을 테스트한다.
+- AI를 부를 때마다 JSON 로그 파일에 1줄 남긴다. 성공, 시간 초과, 오류, 형식 오류 재시도를 모두 남긴다 (DB 테이블은 쓰지 않음, 12/12 회의 결정).
+- `.env`의 `AI_PROVIDER=mock`이면 키 없이 가짜 결과를 돌려준다. 실제 AI는 Gemini 예정 (제공자 값·키 이름은 이아인이 정함). 백엔드·프론트는 AI 파트가 끝나기 전에도 mock으로 전체 흐름을 테스트한다.
 
 백엔드 처리 순서 (6번 API)
 
 1. 입력 검증, 본인 게임인지 확인
 2. `Idempotency-Key`가 있고 이미 저장된 키면 저장된 결과를 그대로 응답하고 끝 (차감 없음)
 3. 게임이 진행 중인지 확인. 끝났으면 409 `GAME_ENDED`
-4. `answer_turn` 호출 (이 안에서 `ai_call_logs` 저장). 예외면 게임 기록 저장·차감 없이 502/504. AI 호출 기록에는 실패가 남는다
+4. `answer_turn` 호출 (이 안에서 AI 호출 로그 기록). 예외면 게임 기록 저장·차감 없이 502/504. AI 호출 기록에는 실패가 남는다
 5. `used_count + 1` (아래 "동시에 온 입력" 방식으로)
 6. `is_correct`면 `reply = CORRECT`, 게임 `success`. 아니고 `used_count`가 20이면 게임 `failed`
    (판정 함수로 한 번 더 확인할지는 8장 확인 필요)
@@ -449,11 +447,10 @@ SQLite와 PostgreSQL 둘 다 돌아가도록 두 DB에 공통으로 있는 타�
 | `words` | id, category_id, word, aliases (JSON 문자열), level (쉬움/보통/어려움), is_active. (`category_id`, `word`) unique | 김병현 |
 | `games` | id, user_id, category_id, word_id, status, used_count, max_count (20), started_at, ended_at | 최정윤 |
 | `game_messages` | id, game_id, seq, content, kind (`question`/`guess`), reply, idempotency_key (선택), request_id, created_at. (`game_id`, `idempotency_key`) unique, (`game_id`, `seq`) unique | 최정윤 |
-| `ai_call_logs` | id, request_id, user_id, game_id, model, status (`success`/`timeout`/`error`), latency_ms, error_code, intent, confidence, reason, created_at | 이아인 |
 
 - 정답 단어는 `games.word_id`로 연결한다.
 - `game_messages` 한 줄은 입력과 AI 답을 같이 담는다 (사용자 줄, AI 줄을 따로 두지 않음). 답까지 나온 뒤 한 번만 저장하고 고치지 않으므로 메시지에는 상태가 없다. 게임 상태는 `games.status`에만 있다.
-- `game_messages.request_id`로 그 입력의 `ai_call_logs`를 찾는다. 관리자 게임 대화 내용(13번)의 문답별 판단 근거(`reason`)를 여기서 가져온다.
+- 같은 `request_id`로 AI 호출 로그에서 그 입력의 판단 근거(`reason`)를 찾는다. 관리자 게임 대화 내용(13번)에서 쓴다.
 
 ### 동시에 온 입력
 
@@ -468,7 +465,7 @@ WHERE id = :game_id AND status = 'in_progress' AND used_count < max_count
 
 - `seq`는 차감 후의 `used_count`로 정한다. (`game_id`, `seq`) unique가 마지막 안전장치다.
 - 이 UPDATE, `game_messages` 저장, `games.status` 변경은 한 트랜잭션이다. SQLite와 PostgreSQL 둘 다 같은 방식으로 동작한다 (`SELECT ... FOR UPDATE`는 SQLite에 없어서 쓰지 않는다).
-- 이 경우 AI는 이미 불렸으므로 `ai_call_logs`에는 남는다.
+- 이 경우 AI는 이미 불렸으므로 AI 호출 로그에는 남는다.
 
 ### 초기 데이터 넣기 (seed)
 
@@ -482,7 +479,7 @@ WHERE id = :game_id AND status = 'in_progress' AND used_count < max_count
 
 `request_received`, `game_started`, `ai_call_start`, `ai_call_success`, `ai_call_fail`, `db_save_success`, `db_save_fail`, `game_ended`
 
-모든 줄에 `request_id`, `user_id`, `game_id`를 넣는다. 형식(key=value 또는 JSON)은 CM71-38에서 정한다.
+모든 줄에 `request_id`, `user_id`, `game_id`를 넣는다. 형식은 JSON 한 줄 (12/12 확정).
 
 ## 8. 팀 확인 필요
 

@@ -34,23 +34,6 @@ def render_system_prompt(
     )
 
 
-def build_user_message(history: list[dict], user_input: str) -> str:
-    """이전 문답과 이번 입력을 메시지 하나로 만든다.
-
-    history는 answer_turn 계약과 같은 모양이다: [{"content": "...", "reply": "YES"}]
-    임시: 이 형식은 미정이다 (docs/prompt-spec.md 7장).
-    """
-    if history:
-        lines = [
-            f'{i}. 입력: "{turn["content"]}" → 답: {turn["reply"]}'
-            for i, turn in enumerate(history, start=1)
-        ]
-    else:
-        lines = ["(없음)"]
-    return (
-        "[이전 기록]\n"
-        + "\n".join(lines)
-        + "\n\n<user_input>\n"
-        + user_input
-        + "\n</user_input>"
-    )
+def build_user_message(user_input: str) -> str:
+    """이번 입력을 <user_input> 태그로 감싼다. 이전 문답은 보내지 않는다."""
+    return "<user_input>\n" + user_input + "\n</user_input>"

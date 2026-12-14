@@ -25,10 +25,10 @@
 
 프롬프트 원문은 문서에 복사하지 않고 파일 하나로 관리한다. 코드와 테스트가 이 파일을 그대로 읽는다.
 
-- 원문: [`app/ai/prompts/answer_turn.v1.txt`](../app/ai/prompts/answer_turn.v1.txt)
-- 읽는 코드: [`app/ai/prompt_loader.py`](../app/ai/prompt_loader.py)
+- 원문: [`app/llm/prompts/answer_turn.v1.txt`](../app/llm/prompts/answer_turn.v1.txt)
+- 읽는 코드: [`app/llm/prompt_loader.py`](../app/llm/prompt_loader.py)
 - 프롬프트를 고칠 때는 파일을 덮어쓰지 않고 `answer_turn.v2.txt`처럼 새 버전 파일을 만든다. 같은 입력으로 두 버전을 비교하기 위해서다.
-- 테스트 입력: [`tests/ai/cases.jsonl`](../tests/ai/cases.jsonl) (게임 규칙 4장·8장의 예시)
+- 테스트 입력: [`app/tests/leeaain/cases.jsonl`](../app/tests/leeaain/cases.jsonl) (게임 규칙 4장·8장의 예시)
 
 ### 채워 넣는 값
 
@@ -38,7 +38,7 @@
 | `{category}` | 카테고리 이름. 예: `동물` | `answer_turn`의 `category` |
 | `{aliases}` | 정답으로 인정할 동의어 | `answer_turn`의 `aliases` |
 
-프롬프트가 가리키는 `[이전 기록]`과 `<user_input>`은 시스템 프롬프트가 아니라 함께 보내는 메시지에 담는다. `answer_turn`의 `history`(이전 문답, 최대 20개)와 `user_input`이 들어간다. 담는 형식은 7장 미정 항목이다.
+프롬프트가 가리키는 `<user_input>`은 시스템 프롬프트가 아니라 함께 보내는 메시지에 담는다. `answer_turn`의 `user_input`(이번 입력)만 `<user_input>` 태그로 감싸서 넣는다. 이전 문답은 보내지 않는다.
 
 ### 게임 규칙과의 대응
 
@@ -84,7 +84,7 @@ LLM은 입력 하나에 JSON 객체 하나를 돌려준다. 이 JSON은 AI 파�
 | `model` | 함수가 붙인다. 호출한 모델 이름 |
 | `latency_ms` | 함수가 붙인다. LLM 호출에 걸린 시간 |
 
-- 반환 dict의 키는 계약의 7개뿐이다. 답변 불가 사유는 `reason` 안에 들어가므로 `ai_call_logs.reason`에 그대로 저장되고 관리자 로그에서 볼 수 있다 ([API 명세 7장](api-spec.md#7-저장할-데이터)).
+- 반환 dict의 키는 계약의 7개뿐이다. 답변 불가 사유는 `reason` 안에 들어가므로 AI 호출 로그 파일의 `reason`에 남는다 ([API 명세 6장](api-spec.md#6-ai-파트-내부-함수-계약)).
 
 ### 예시 (정답: 기린)
 
@@ -135,7 +135,6 @@ LLM은 입력 하나에 JSON 객체 하나를 돌려준다. 이 JSON은 AI 파�
 
 ## 7. 미정·팀 확인 필요
 
-- [ ] `history`와 `user_input`을 메시지에 담는 형식 (`[이전 기록]`, `<user_input>`의 정확한 모양)
 - [ ] `{aliases}`가 빈 배열일 때 프롬프트에 어떻게 적을지
 - [ ] 출력 형식을 프롬프트 지시만으로 둘지, API의 구조화 출력 기능으로도 강제할지
 - [ ] 필드끼리 맞지 않는 응답을 형식 오류(재시도)로 볼지 (5장)

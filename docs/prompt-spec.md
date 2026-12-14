@@ -144,3 +144,58 @@ LLM은 입력 하나에 JSON 객체 하나를 돌려준다. 이 JSON은 AI 파�
 - [ ] 욕설을 답변 불가(`RULE_VIOLATION`)로 처리: 게임 규칙 4.1에 없는 내용 (김병현 님 확인)
 - [ ] 부정형으로 대상을 지목한 입력("기린은 아니지?")의 예시를 프롬프트에 넣을지 ([게임 규칙 3.1](game-rules.md#31-처리-흐름)은 질문으로 본다)
 - [ ] `reason` 앞에 `[type] `을 붙이는 형식에 대한 동의 (최정윤 님, 신윤식 님)
+- [ ] AI 호출 로그 한 줄에 넣을 필드 목록 (8장). 지금 목록은 임시다
+- [ ] AI 호출 로그를 읽는 방법 (8장). 12/15 회의에서 확정
+
+## 8. AI 호출 로그 파일
+
+AI를 부를 때마다 JSON 로그 파일에 1줄 남긴다 (12/12 회의 결정, DB 테이블은 쓰지 않는다). 코드는 [`app/llm/call_log.py`](../app/llm/call_log.py).
+
+### 파일
+
+- 위치: `logs/ai_calls/<날짜>.jsonl`. 예: `logs/ai_calls/2026-12-14.jsonl`. 날짜는 한국 시각 기준이다.
+- 폴더는 `.env`의 `AI_CALL_LOG_DIR`로 바꿀 수 있다. 비우면 `logs/ai_calls` (저장소 루트 기준).
+- 한 줄이 JSON 객체 하나다. 새 줄은 파일 끝에 붙인다.
+
+### 저장 시점
+
+`answer_turn` 안에서 LLM 호출 1번이 끝날 때마다 바로 쓴다. 백엔드는 따로 저장하지 않는다.
+
+| 상황 | 남는 줄 | `status` | `error_code` |
+|---|---|---|---|
+| 성공 | 1줄 | `success` | `null` |
+| 형식 오류 후 재시도 성공 | 2줄 (`attempt` 1, 2) | `error` → `success` | `AI_INVALID_RESPONSE` → `null` |
+| 형식 오류 2번 | 2줄 | `error`, `error` | `AI_INVALID_RESPONSE` |
+| 시간 초과 | 1줄 | `timeout` | `AI_TIMEOUT` |
+| 호출 실패 | 1줄 | `error` | `AI_ERROR` |
+
+- `answer_turn`이 예외를 던지는 경우에도 줄은 먼저 남는다. 게임 기록은 저장되지 않아도 AI 호출 기록에는 실패가 남는다.
+- 로그 파일 쓰기에 실패해도 `answer_turn`은 답을 돌려준다. 실패는 서버 로그(`ai_call_log_write_fail`)에만 남는다.
+
+### 한 줄의 필드 (임시)
+
+```json
+{"created_at": "2026-12-14T19:28:23+09:00", "request_id": "b1f2...", "user_id": 1, "game_id": 12, "model": "모델 이름", "attempt": 1, "status": "success", "latency_ms": 840, "error_code": null, "intent": "question", "reply": "YES", "confidence": 0.92, "reason": "기린은 다리가 4개인 포유류"}
+```
+
+- `intent`, `reply`, `confidence`, `reason`은 성공한 줄에만 값이 있다. 실패한 줄에서는 `null`이다.
+- `attempt`는 같은 `request_id` 안에서 몇 번째 호출인지다.
+- 필드 목록은 확정 전이다 (7장).
+
+### 읽는 방법 (제안, 12/15 회의에서 확정)
+
+백엔드는 파일을 직접 읽지 않고 함수를 부른다.
+
+```python
+from app.llm.call_log import read_ai_calls
+
+read_ai_calls(user_id=None, game_id=None, request_id=None, status=None) -> list[dict]
+```
+
+- 준 조건에 모두 맞는 줄을 오래된 것부터 돌려준다. 조건을 주지 않으면 전부 돌려준다.
+- 호출할 때마다 모든 날짜 파일을 처음부터 읽는다.
+
+| 관리자 API | 쓰는 방법 |
+|---|---|
+| 13번 `GET /api/admin/games/{game_id}` | `read_ai_calls(game_id=..., status="success")`로 받아서, 메시지의 `request_id`와 같은 줄의 `reason`을 붙인다 |
+| 14번 `GET /api/admin/logs` | 쿼리의 `user_id`, `game_id`, `status`를 그대로 넘기고, 결과에 `limit`, `offset`을 적용한다 |

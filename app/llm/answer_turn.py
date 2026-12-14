@@ -2,6 +2,7 @@
 
 입력 하나를 LLM에 보내고 (이전 문답은 보내지 않는다), 응답 JSON을 검증한 뒤 계약의 반환 dict로 바꿔 돌려준다.
 LLM 응답 JSON의 모양과 변환 규칙은 docs/prompt-spec.md 3~5장.
+LLM을 부를 때마다 AI 호출 로그 파일에 한 줄 남긴다 (app/llm/call_log.py).
 """
 
 import json
@@ -9,6 +10,7 @@ import logging
 import time
 from functools import lru_cache
 
+from app.llm.call_log import write_ai_call
 from app.llm.clients import AIError, AITimeoutError, LLMClient, get_llm_client
 from app.llm.prompt_loader import build_user_message, render_system_prompt
 
@@ -75,6 +77,10 @@ def answer_turn(
         logger.info(
             "ai_call_success",
             extra={**log, "latency_ms": result.latency_ms, "intent": turn["intent"], "reply": turn["reply"]},
+        )
+        write_ai_call(
+            **{**log, "model": result.model}, status="success", latency_ms=result.latency_ms,
+            intent=turn["intent"], reply=turn["reply"], confidence=turn["confidence"], reason=turn["reason"],
         )
         return turn
 
@@ -150,6 +156,8 @@ def _log_fail(log: dict, error_code: str, latency_ms: int, detail: str | None = 
     if detail:
         extra["detail"] = detail
     logger.log(level, "ai_call_fail", extra=extra)
+    status = "timeout" if error_code == "AI_TIMEOUT" else "error"
+    write_ai_call(**log, status=status, latency_ms=latency_ms, error_code=error_code)
 
 
 def _elapsed_ms(started: float) -> int:

@@ -2,6 +2,7 @@
 
 실행: python -m app.seed
 - 카테고리와 단어(app/data/words.json)를 DB에 넣는다.
+- .env의 ADMIN_EMAIL, ADMIN_PASSWORD로 관리자 계정 1개를 만든다.
 - 이미 있는 것은 건너뛴다. 여러 번 실행해도 중복되지 않는다.
 """
 import json
@@ -9,8 +10,10 @@ from pathlib import Path
 
 from sqlmodel import Session, select
 
+from app.config import ADMIN_EMAIL, ADMIN_PASSWORD
 from app.db import create_db_and_tables, engine
-from app.models import Category, Word
+from app.models import Category, User, Word
+from app.security import hash_password
 
 WORDS_FILE = Path(__file__).parent / "data" / "words.json"
 
@@ -61,10 +64,32 @@ def seed_words(session: Session) -> None:
         print(f"[{category_name}] 카테고리 {status}, 단어 {added}개 추가 (전체 {len(items)}개)")
 
 
+def seed_admin(session: Session) -> None:
+    if not ADMIN_EMAIL or not ADMIN_PASSWORD:
+        print("[관리자] .env에 ADMIN_EMAIL, ADMIN_PASSWORD가 없어 건너뜀")
+        return
+
+    email = ADMIN_EMAIL.strip().lower()
+    if session.exec(select(User).where(User.email == email)).first():
+        print(f"[관리자] {email} 이미 있음")
+        return
+
+    session.add(
+        User(
+            email=email,
+            password_hash=hash_password(ADMIN_PASSWORD),
+            nickname="관리자",
+            role="admin",
+        )
+    )
+    print(f"[관리자] {email} 새로 만듦")
+
+
 def main() -> None:
     create_db_and_tables()
     with Session(engine) as session:
         seed_words(session)
+        seed_admin(session)
         session.commit()
     print("seed 완료")
 

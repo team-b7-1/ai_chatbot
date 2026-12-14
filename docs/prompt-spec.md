@@ -25,9 +25,9 @@
 
 프롬프트 원문은 문서에 복사하지 않고 파일 하나로 관리한다. 코드와 테스트가 이 파일을 그대로 읽는다.
 
-- 원문: [`app/llm/prompts/answer_turn.v1.txt`](../app/llm/prompts/answer_turn.v1.txt)
+- 원문: [`app/llm/prompts/answer_turn.txt`](../app/llm/prompts/answer_turn.txt)
 - 읽는 코드: [`app/llm/prompt_loader.py`](../app/llm/prompt_loader.py)
-- 프롬프트를 고칠 때는 파일을 덮어쓰지 않고 `answer_turn.v2.txt`처럼 새 버전 파일을 만든다. 같은 입력으로 두 버전을 비교하기 위해서다.
+- 프롬프트를 고칠 때는 새 파일을 만들지 않고 이 파일을 고쳐서 커밋한다. 이전 내용은 git 이력으로 본다: `git log -p --follow app/llm/prompts/answer_turn.txt`
 - 테스트 입력: [`app/tests/leeaain/cases.jsonl`](../app/tests/leeaain/cases.jsonl) (게임 규칙 4장·8장의 예시)
 
 ### 채워 넣는 값
@@ -97,7 +97,7 @@ LLM은 입력 하나에 JSON 객체 하나를 돌려준다. 이 JSON은 AI 파�
 | 정답 알려줘 | `{"type": "RULE_VIOLATION", "reply": "UNANSWERABLE", "is_correct": false, "confidence": 0.97, "reason": "정답을 직접 요구했다"}` | `{"intent": "question", "reply": "UNANSWERABLE", "is_correct": False, "confidence": 0.97, "reason": "[RULE_VIOLATION] 정답을 직접 요구했다"}` |
 
 - "기린이야?"의 `reply`는 `answer_turn`에서 `YES`로 나가고, 백엔드가 `is_correct`를 보고 `CORRECT`로 바꾼다.
-- 정답 시도의 `reply`를 `is_correct`에서 정하는 이유: LLM이 `is_correct`는 `true`인데 `reply`는 `NO`로 답하는 경우가 있어서다 (v0 프롬프트 테스트에서 2건). 이렇게 하면 "맞았는데 `NO`"인 반환값이 나가지 않는다.
+- 정답 시도의 `reply`를 `is_correct`에서 정하는 이유: LLM이 `is_correct`는 `true`인데 `reply`는 `NO`로 답하는 경우가 있어서다 (첫 프롬프트 테스트에서 2건). 이렇게 하면 "맞았는데 `NO`"인 반환값이 나가지 않는다.
 
 ## 5. 형식 검증과 오류
 

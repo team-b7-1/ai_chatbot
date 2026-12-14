@@ -1,6 +1,6 @@
 """프롬프트 파일을 읽어 LLM에 보낼 문자열로 만든다.
 
-프롬프트 원문은 app/ai/prompts/<이름>.<버전>.txt 에 둔다. 설계는 docs/prompt-spec.md.
+프롬프트 원문은 app/llm/prompts/<이름>.<버전>.txt 에 둔다. 설계는 docs/prompt-spec.md.
 """
 
 from pathlib import Path

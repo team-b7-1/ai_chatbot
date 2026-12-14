@@ -144,7 +144,7 @@ LLM은 입력 하나에 JSON 객체 하나를 돌려준다. 이 JSON은 AI 파�
 - [ ] 욕설을 답변 불가(`RULE_VIOLATION`)로 처리: 게임 규칙 4.1에 없는 내용 (김병현 님 확인)
 - [ ] 부정형으로 대상을 지목한 입력("기린은 아니지?")의 예시를 프롬프트에 넣을지 ([게임 규칙 3.1](game-rules.md#31-처리-흐름)은 질문으로 본다)
 - [ ] `reason` 앞에 `[type] `을 붙이는 형식에 대한 동의 (최정윤 님, 신윤식 님)
-- [ ] AI 호출 로그 한 줄에 넣을 필드 목록 (8장). 지금 목록은 임시다
+- [ ] API 명세 14번 응답에 `attempt`, `reply` 추가 (8장). 12/15 회의에서 요청
 - [ ] AI 호출 로그를 읽는 방법 (8장). 12/15 회의에서 확정
 
 ## 8. AI 호출 로그 파일
@@ -172,7 +172,7 @@ AI를 부를 때마다 JSON 로그 파일에 1줄 남긴다 (12/12 회의 결정
 - `answer_turn`이 예외를 던지는 경우에도 줄은 먼저 남는다. 게임 기록은 저장되지 않아도 AI 호출 기록에는 실패가 남는다.
 - 로그 파일 쓰기에 실패해도 `answer_turn`은 답을 돌려준다. 실패는 서버 로그(`ai_call_log_write_fail`)에만 남는다.
 
-### 한 줄의 필드 (임시)
+### 한 줄의 필드
 
 ```json
 {"created_at": "2026-12-14T19:28:23+09:00", "request_id": "b1f2...", "user_id": 1, "game_id": 12, "model": "모델 이름", "attempt": 1, "status": "success", "latency_ms": 840, "error_code": null, "intent": "question", "reply": "YES", "confidence": 0.92, "reason": "기린은 다리가 4개인 포유류"}
@@ -180,7 +180,8 @@ AI를 부를 때마다 JSON 로그 파일에 1줄 남긴다 (12/12 회의 결정
 
 - `intent`, `reply`, `confidence`, `reason`은 성공한 줄에만 값이 있다. 실패한 줄에서는 `null`이다.
 - `attempt`는 같은 `request_id` 안에서 몇 번째 호출인지다.
-- 필드 목록은 확정 전이다 (7장).
+- [API 명세 14번](api-spec.md#14-get-apiadminlogs) 응답의 11개 필드에 `attempt`, `reply`를 더한 13개다.
+- 사용자 입력은 넣지 않는다. `game_messages`에 저장되므로 `request_id`로 찾는다. 예외로 끝난 호출의 입력은 남지 않는다.
 
 ### 읽는 방법 (제안, 12/15 회의에서 확정)
 

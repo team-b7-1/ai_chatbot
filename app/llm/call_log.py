@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DIR = "logs/ai_calls"
 KST = ZoneInfo("Asia/Seoul")
 
-# 한 줄에 들어가는 필드. 임시: 필드 목록은 확정 전이다 (docs/prompt-spec.md 8장).
+# 한 줄에 들어가는 필드 (docs/prompt-spec.md 8장).
 FIELDS = (
     "created_at",   # 기록한 시각. ISO 8601, 한국 시각
     "request_id",

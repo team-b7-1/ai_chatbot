@@ -32,7 +32,6 @@ MAX_ERRORS_IN_A_ROW = 3  # 키·주소 문제일 때 케이스 전체를 헛돌�
 
 def main() -> int:
     load_dotenv(ROOT / ".env")
-    version = os.environ.get("PROMPT_VERSION", "v1")
     provider = os.environ.get("AI_PROVIDER") or "mock"
     try:
         client = get_llm_client()
@@ -41,16 +40,15 @@ def main() -> int:
         return 1
 
     cases = [json.loads(line) for line in CASES_FILE.read_text(encoding="utf-8").splitlines() if line.strip()]
-    print(f"provider: {provider} · 모델: {client.model} · 프롬프트: answer_turn.{version} · 케이스 {len(cases)}개\n")
+    print(f"provider: {provider} · 모델: {client.model} · 프롬프트: answer_turn · 케이스 {len(cases)}개\n")
 
     started_at = datetime.now()
     rows: list[dict] = []
     errors_in_a_row = 0
-    used_intent_compare = False
 
     for i, case in enumerate(cases, start=1):
         row = {"answer": case["answer"], "input": case["input"], "expect": case["expect"], "passed": False}
-        system = render_system_prompt(case["answer"], case["category"], case["aliases"], version=version)
+        system = render_system_prompt(case["answer"], case["category"], case["aliases"])
         try:
             result = client.complete(system, build_user_message(case["input"]), TIMEOUT_SECONDS)
         except AIError as e:
@@ -77,43 +75,22 @@ def main() -> int:
             continue
 
         row["data"] = data
-        if "type" not in data and "intent" in data:
-            # v0처럼 type 없이 intent만 내는 프롬프트: 기대값의 type을 intent로 바꿔서 비교한다.
-            row["expect"] = _expect_as_intent(case["expect"])
-            used_intent_compare = True
         wrong = {k: data.get(k) for k, v in row["expect"].items() if data.get(k) != v}
         row["passed"] = not wrong
         mark = "O" if row["passed"] else "X"
         detail = "" if row["passed"] else f"  (기대와 다름: {wrong})"
-        kind = data.get("type") or data.get("intent")
-        print(f"[{i:>2}] {mark}  {case['answer']} · {case['input']} → {kind} / {data.get('reply')} / {data.get('is_correct')}  {result.latency_ms}ms{detail}")
+        print(f"[{i:>2}] {mark}  {case['answer']} · {case['input']} → {data.get('type')} / {data.get('reply')} / {data.get('is_correct')}  {result.latency_ms}ms{detail}")
         rows.append(row)
 
     passed = sum(1 for r in rows if r["passed"])
     print(f"\n통과: {passed} / {len(rows)}")
     if provider != "mock" and rows:
         path = save_cases_result(
-            prompt_name="answer_turn", prompt_version=version, provider=provider, model=client.model,
+            prompt_name="answer_turn", provider=provider, model=client.model,
             cases_file=CASES_FILE, rows=rows, started_at=started_at,
-            note=(
-                "이 프롬프트는 type 없이 intent만 낸다. 기대값의 type을 intent로 바꿔 비교했다 "
-                "(GUESS → guess, 그 밖 → question). 답변 불가의 사유 구분은 비교하지 못한다."
-                if used_intent_compare else None
-            ),
         )
         print(f"결과 저장: {path.relative_to(ROOT)}")
     return 0 if passed == len(cases) else 1
-
-
-def _expect_as_intent(expect: dict) -> dict:
-    """{"type": "GUESS", ...} → {"intent": "guess", ...}. 답변 불가 유형은 모두 question이다."""
-    converted = {}
-    for key, value in expect.items():
-        if key == "type":
-            converted["intent"] = "guess" if value == "GUESS" else "question"
-        else:
-            converted[key] = value
-    return converted
 
 
 if __name__ == "__main__":

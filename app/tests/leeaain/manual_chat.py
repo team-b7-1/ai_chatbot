@@ -13,7 +13,6 @@ pytest가 자동으로 돌리지 않는다.
 .env 에서 읽는 값:
     AI_PROVIDER     mock (기본) | codyssey
     AI_MODEL, CODYSSEY_OPENAI_API_KEY, CODYSSEY_OPENAI_BASE_URL  (codyssey일 때)
-    PROMPT_VERSION  선택. 기본 v1
 
 결과는 app/tests/leeaain/results/ 에 md 파일로 저장된다 (mock 실행은 저장하지 않는다).
 """
@@ -44,8 +43,7 @@ SCREEN_TEXT = {"YES": "예", "NO": "아니오", "UNANSWERABLE": "답변 불가"}
 
 def main() -> int:
     load_dotenv(ROOT / ".env")
-    version = os.environ.get("PROMPT_VERSION", "v1")
-    system = render_system_prompt(ANSWER, CATEGORY, ALIASES, version=version)
+    system = render_system_prompt(ANSWER, CATEGORY, ALIASES)
 
     try:
         client = get_llm_client()
@@ -62,7 +60,7 @@ def main() -> int:
     def finish(code: int) -> int:
         if provider != "mock" and records:
             path = save_result(
-                kind="manual", prompt_name="answer_turn", prompt_version=version,
+                kind="manual", prompt_name="answer_turn",
                 provider=provider, model=client.model,
                 answer=ANSWER, category=CATEGORY, aliases=ALIASES,
                 records=records, started_at=started_at,
@@ -71,7 +69,7 @@ def main() -> int:
         return code
 
     provider = os.environ.get("AI_PROVIDER") or "mock"
-    print(f"정답: {ANSWER} ({CATEGORY}) · provider: {provider} · 모델: {client.model} · 프롬프트: answer_turn.{version}")
+    print(f"정답: {ANSWER} ({CATEGORY}) · provider: {provider} · 모델: {client.model} · 프롬프트: answer_turn")
     print(f"입력을 최대 {MAX_TURNS}번 주고받습니다. 그만하려면 q\n")
 
     while turns < MAX_TURNS:

@@ -9,7 +9,8 @@ import json
 import time
 
 from app.llm.call_log import CallInfo, log_ai_call
-from app.llm.clients import AIError, AIFormatError, AITimeoutError, LLMClient, get_llm_client
+from app.llm.clients import AIError, AITimeoutError, LLMClient, get_llm_client
+from app.llm.clients.base import AIFormatError
 from app.llm.prompt_loader import build_user_message, render_system_prompt
 
 TIMEOUT_SECONDS = 10.0  # 재시도를 포함한 전체 제한 시간

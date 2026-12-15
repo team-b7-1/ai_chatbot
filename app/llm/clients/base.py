@@ -23,8 +23,11 @@ class AITimeoutError(AIError):
     """LLM 응답 시간 초과 (docs/api-spec.md 6장)."""
 
 
-class AIFormatError(ValueError):
-    """LLM 응답이 약속한 JSON 형식이 아니다. answer_turn 안에서만 쓰고, 재시도 후에도 틀리면 AIError로 바뀐다."""
+class AIFormatError(AIError):
+    """LLM 응답이 약속한 JSON 형식이 아니다.
+
+    answer_turn 안에서 재시도 신호로 쓴다. 재시도 후에도 틀리면 AIError로 바뀌어 나가므로 백엔드는 이 오류를 볼 일이 없다.
+    """
 
 
 class LLMClient(Protocol):

@@ -175,52 +175,52 @@ class CallInfo:
     attempt: int  # 같은 request_id 안에서 몇 번째 호출인지
 
 
+# 로그 파일에만 넣는 값. 서버 로그 줄은 짧게 유지한다 (CM71-38 형식).
+_FILE_ONLY = {"status", "confidence", "reason"}
+
+
 def log_ai_call(func):
     """LLM을 1번 부르는 함수에 붙인다. 그 함수는 call=CallInfo(...)를 받고, 계약의 반환 dict를 돌려줘야 한다.
 
     - 실행 전: 서버 로그 ai_call_start
     - 정상 반환: 서버 로그 ai_call_success + 로그 파일 1줄 (status success)
-    - 예외: 서버 로그 ai_call_fail + 로그 파일 1줄 (status timeout 또는 error). 예외는 그대로 다시 던진다
+    - AIError: 서버 로그 ai_call_fail + 로그 파일 1줄 (status timeout 또는 error). 예외는 그대로 다시 던진다
     """
 
     @functools.wraps(func)
     def wrapper(*args, call: CallInfo, **kwargs):
-        ids = {"request_id": call.request_id, "user_id": call.user_id, "game_id": call.game_id}
-        log_event("ai_call_start", **ids, model=call.model, attempt=call.attempt)
+        values = {
+            "request_id": call.request_id, "user_id": call.user_id, "game_id": call.game_id,
+            "model": call.model, "attempt": call.attempt,
+        }
+        log_event("ai_call_start", **values)
         started = time.perf_counter()
         try:
             turn = func(*args, call=call, **kwargs)
-        except (AIError, AIFormatError) as e:
-            _log_fail(call, ids, e, int((time.perf_counter() - started) * 1000))
+        except AIError as e:
+            if isinstance(e, AITimeoutError):
+                status, error_code, level = "timeout", "AI_TIMEOUT", "ERROR"
+            elif isinstance(e, AIFormatError):
+                # 형식 오류는 재시도할 수 있어서 WARNING, 그 밖의 실패는 ERROR.
+                status, error_code, level = "error", "AI_INVALID_RESPONSE", "WARNING"
+            else:
+                status, error_code, level = "error", "AI_ERROR", "ERROR"
+            latency_ms = int((time.perf_counter() - started) * 1000)
+            _record(
+                "ai_call_fail", level,
+                {**values, "status": status, "latency_ms": latency_ms, "error_code": error_code, "detail": str(e)},
+            )
             raise
 
-        log_event(
-            "ai_call_success", **ids, model=turn["model"], attempt=call.attempt,
-            latency_ms=turn["latency_ms"], intent=turn["intent"], reply=turn["reply"],
-        )
-        write_ai_call(
-            **ids, model=turn["model"], attempt=call.attempt, status="success", latency_ms=turn["latency_ms"],
-            intent=turn["intent"], reply=turn["reply"], confidence=turn["confidence"], reason=turn["reason"],
-        )
+        # model은 실제로 응답한 모델 이름으로 덮어쓴다.
+        result = {key: turn[key] for key in ("model", "latency_ms", "intent", "reply", "confidence", "reason")}
+        _record("ai_call_success", "INFO", {**values, "status": "success", **result})
         return turn
 
     return wrapper
 
 
-def _log_fail(call: CallInfo, ids: dict, error: Exception, latency_ms: int) -> None:
-    if isinstance(error, AITimeoutError):
-        error_code, status, level = "AI_TIMEOUT", "timeout", "ERROR"
-    elif isinstance(error, AIFormatError):
-        # 형식 오류는 재시도할 수 있어서 WARNING, 그 밖의 실패는 ERROR.
-        error_code, status, level = "AI_INVALID_RESPONSE", "error", "WARNING"
-    else:
-        error_code, status, level = "AI_ERROR", "error", "ERROR"
-
-    log_event(
-        "ai_call_fail", **ids, level=level, model=call.model, attempt=call.attempt,
-        latency_ms=latency_ms, error_code=error_code, detail=str(error),
-    )
-    write_ai_call(
-        **ids, model=call.model, attempt=call.attempt, status=status,
-        latency_ms=latency_ms, error_code=error_code,
-    )
+def _record(event: str, level: str, values: dict) -> None:
+    """LLM 호출 1번의 결과를 서버 로그와 로그 파일 양쪽에 남긴다."""
+    log_event(event, level=level, **{k: v for k, v in values.items() if k not in _FILE_ONLY})
+    write_ai_call(**values)  # FIELDS에 없는 값(detail)은 write_ai_call이 버린다

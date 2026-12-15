@@ -3,9 +3,9 @@
 import os
 from functools import lru_cache
 
-from app.llm.clients.base import AIError, AIFormatError, AITimeoutError, LLMClient, LLMResult
+from app.llm.clients.base import AIError, AITimeoutError, LLMClient, LLMResult
 
-__all__ = ["AIError", "AIFormatError", "AITimeoutError", "LLMClient", "LLMResult", "get_llm_client"]
+__all__ = ["AIError", "AITimeoutError", "LLMClient", "LLMResult", "get_llm_client"]
 
 
 def get_llm_client(provider: str | None = None) -> LLMClient:

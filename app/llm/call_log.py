@@ -52,18 +52,20 @@ def write_ai_call(**values) -> None:
     FIELDS에 없는 값은 버리고, 주지 않은 필드는 null로 남긴다.
     기록에 실패해도 예외를 던지지 않는다. 로그 때문에 게임 답변이 막히면 안 된다.
     """
-    now = datetime.now(KST)
-    record = {field: values.get(field) for field in FIELDS}
-    record["created_at"] = now.isoformat(timespec="seconds")
-    line = json.dumps(record, ensure_ascii=False) + "\n"
     try:
+        now = datetime.now(KST)
+        record = {field: values.get(field) for field in FIELDS}
+        record["created_at"] = now.isoformat(timespec="seconds")
+        line = json.dumps(record, ensure_ascii=False) + "\n"
         folder = log_dir()
         with _lock:
             folder.mkdir(parents=True, exist_ok=True)
             with open(folder / f"{now:%Y-%m-%d}.jsonl", "a", encoding="utf-8") as f:
                 f.write(line)
-    except OSError:
-        logger.exception("ai_call_log_write_fail", extra={"request_id": record["request_id"]})
+    except Exception:  # 파일 오류뿐 아니라 JSON으로 못 바꾸는 값이 들어와도 여기서 멈춘다
+        logger.exception(
+            "ai_call_log_write_fail", extra={"request_id": str(values.get("request_id"))}
+        )
 
 
 def read_ai_calls(

@@ -172,6 +172,18 @@ AI를 부를 때마다 JSON 로그 파일에 1줄 남긴다 (12/12 회의 결정
 - `answer_turn`이 예외를 던지는 경우에도 줄은 먼저 남는다. 게임 기록은 저장되지 않아도 AI 호출 기록에는 실패가 남는다.
 - 로그 파일 쓰기에 실패해도 `answer_turn`은 답을 돌려준다. 실패는 서버 로그(`ai_call_log_write_fail`)에만 남는다.
 
+### 서버 로그 이벤트
+
+로그 파일과 별도로, LLM 호출 1번마다 서버 로그(표준 출력)에 JSON 한 줄씩 찍는다 ([API 명세 7장](api-spec.md)의 `ai_call_start`, `ai_call_success`, `ai_call_fail`). 형식은 CM71-38에서 정한 것이다.
+
+```json
+{"ts": "2026-12-15T15:28:59+09:00", "level": "INFO", "event": "ai_call_success", "request_id": "b1f2...", "user_id": 3, "game_id": 12, "model": "모델 이름", "attempt": 1, "latency_ms": 840, "intent": "question", "reply": "YES"}
+```
+
+- 성공 1번이면 2줄 (`ai_call_start`, `ai_call_success`), 실패면 `ai_call_start`, `ai_call_fail`.
+- `level`: 형식 오류(`AI_INVALID_RESPONSE`)는 `WARNING`, 시간 초과와 호출 실패는 `ERROR`.
+- 로그 파일과 서버 로그는 `answer_turn` 본문이 아니라 `@log_ai_call` 데코레이터가 남긴다 (`app/llm/call_log.py`).
+
 ### 한 줄의 필드
 
 ```json

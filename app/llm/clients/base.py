@@ -23,6 +23,10 @@ class AITimeoutError(AIError):
     """LLM 응답 시간 초과 (docs/api-spec.md 6장)."""
 
 
+class AIFormatError(ValueError):
+    """LLM 응답이 약속한 JSON 형식이 아니다. answer_turn 안에서만 쓰고, 재시도 후에도 틀리면 AIError로 바뀐다."""
+
+
 class LLMClient(Protocol):
     def complete(self, system: str, user_message: str, timeout: float) -> LLMResult:
         """시스템 프롬프트와 메시지 하나를 보내고 응답 텍스트를 받는다.

@@ -8,10 +8,9 @@ LLM을 부를 때마다 AI 호출 로그 파일에 한 줄 남긴다 (app/llm/ca
 import json
 import logging
 import time
-from functools import lru_cache
 
 from app.llm.call_log import write_ai_call
-from app.llm.clients import AIError, AITimeoutError, LLMClient, get_llm_client
+from app.llm.clients import AIError, AITimeoutError, get_llm_client
 from app.llm.prompt_loader import build_user_message, render_system_prompt
 
 logger = logging.getLogger(__name__)
@@ -41,7 +40,7 @@ def answer_turn(
 
     실패하면 AITimeoutError (10초 초과) 또는 AIError (호출 실패, 형식 오류 1회 재시도 후)를 던진다.
     """
-    client = _client()
+    client = get_llm_client()
     system = render_system_prompt(answer, category, aliases)
     user_message = build_user_message(user_input)
     deadline = time.perf_counter() + TIMEOUT_SECONDS
@@ -85,12 +84,6 @@ def answer_turn(
         return turn
 
     raise AIError(f"LLM 응답 형식이 틀렸습니다 (재시도 1회 후): {format_error}")
-
-
-@lru_cache(maxsize=1)
-def _client() -> LLMClient:
-    """AI_PROVIDER에 맞는 클라이언트를 한 번만 만들어 다시 쓴다."""
-    return get_llm_client()
 
 
 def _parse(text: str) -> dict:

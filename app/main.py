@@ -2,14 +2,15 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app.config import check_required_settings
 from app import models  # noqa: F401  모델을 불러와야 테이블이 만들어진다
 from app.db import create_db_and_tables
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # 서버가 켜질 때 한 번: 없는 테이블을 만든다
-    create_db_and_tables()
+    check_required_settings()  # 필수 환경 변수가 없으면 여기서 멈춘다
+    create_db_and_tables()     # 없는 테이블을 만든다
     yield
 
 

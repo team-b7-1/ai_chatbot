@@ -153,8 +153,8 @@ AI를 부를 때마다 JSON 로그 파일에 1줄 남긴다 (12/12 회의 결정
 
 ### 파일
 
-- 위치: `logs/ai_calls.jsonl`. 파일은 하나다.
-- 경로는 `.env`의 `AI_CALL_LOG_FILE`로 바꿀 수 있다. 비우면 `logs/ai_calls.jsonl` (저장소 루트 기준).
+- 위치: `logs/ai_calls/<날짜>.jsonl`. 예: `logs/ai_calls/2026-12-14.jsonl`. 날짜는 한국 시각 기준이다.
+- 폴더는 `.env`의 `AI_CALL_LOG_DIR`로 바꿀 수 있다. 비우면 `logs/ai_calls` (저장소 루트 기준).
 - 한 줄이 JSON 객체 하나다. 새 줄은 파일 끝에 붙인다.
 
 ### 저장 시점

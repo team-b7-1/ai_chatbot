@@ -3,3 +3,4 @@ uvicorn[standard]>=0.30
 sqlmodel>=0.0.22
 python-dotenv>=1.0
 pwdlib[argon2]>=0.2
+pyjwt>=2.8

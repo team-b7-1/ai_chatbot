@@ -131,7 +131,11 @@ class _GameAppState extends State<GameApp> {
     } on ApiError catch (e) {
       error = e.message;
       errorStatus = e.status;
-      if (e.requestId != null) error = '${e.message} (요청 ID: ${e.requestId})';
+      if (e.requestId != null &&
+          e.code != 'EMAIL_TAKEN' &&
+          e.code != 'EMAIL_EXISTS') {
+        error = '${e.message} (요청 ID: ${e.requestId})';
+      }
       if (e.status == 401 && user != null) {
         api.clearToken();
         user = null;

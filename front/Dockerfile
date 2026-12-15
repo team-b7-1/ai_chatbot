@@ -16,9 +16,10 @@ WORKDIR /app
 COPY pubspec.yaml pubspec.lock ./
 RUN flutter pub get
 COPY lib/ lib/
-COPY web/ web/
+COPY builder/web/ builder/web/
 COPY assets/ assets/
-RUN flutter build web --release --no-pub --dart-define=LOCAL_GAME_API=${LOCAL_GAME_API}
+COPY builder/build.sh builder/
+RUN bash builder/build.sh web
 
 FROM python:3.12-slim-bookworm
 ENV PYTHONDONTWRITEBYTECODE=1 \

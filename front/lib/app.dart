@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:html' as web;
+
 import 'dart:math';
 import 'dart:ui' show FontVariation;
 
@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 
 import 'game_api.dart';
 import 'policy.dart';
+import 'platform_native.dart' if (dart.library.html) 'platform_web.dart' as platform;
 
 part 'actions/auth_actions.dart';
 part 'actions/game_actions.dart';
@@ -88,14 +89,14 @@ class _GameAppState extends State<GameApp> {
   int? errorStatus;
   String? pendingId;
   String? pendingQuestion;
-  StreamSubscription<web.PopStateEvent>? browserNavigation;
+  StreamSubscription<Object?>? browserNavigation;
   Uri? pendingLocation;
   bool restoringLocation = false;
 
   @override
   void initState() {
     super.initState();
-    browserNavigation = web.window.onPopState.listen((_) {
+    browserNavigation = platform.navigationChanges.listen((_) {
       pendingLocation = Uri.base;
       this.restorePendingLocation();
     });

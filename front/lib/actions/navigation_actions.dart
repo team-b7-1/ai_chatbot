@@ -2,6 +2,7 @@ part of '../app.dart';
 
 extension _NavigationActions on _GameAppState {
   void writeLocation({required bool replace}) {
+    if (!platform.supportsBrowserHistory) return;
     final uri = Uri.base;
     final query = Map<String, String>.of(uri.queryParameters)
       ..remove('game')
@@ -16,11 +17,7 @@ extension _NavigationActions on _GameAppState {
     }
     final next = uri.replace(queryParameters: query).toString();
     if (next == uri.toString()) return;
-    if (replace) {
-      web.window.history.replaceState(null, '', next);
-    } else {
-      web.window.history.pushState(null, '', next);
-    }
+    platform.writeHistory(next, replace: replace);
   }
 
   String memberId(Json member) =>

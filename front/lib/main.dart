@@ -1,11 +1,9 @@
-import 'dart:ui_web' as web_ui;
-
 import 'package:flutter/material.dart';
 
 import 'app.dart';
+import 'platform_native.dart' if (dart.library.html) 'platform_web.dart' as platform;
 
 void main() {
-  // The app owns browser history for its query-string screen routes.
-  web_ui.urlStrategy = null;
+  platform.configureNavigation();
   runApp(buildGameApp());
 }

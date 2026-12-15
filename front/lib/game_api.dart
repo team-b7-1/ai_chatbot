@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'dart:html' as web;
+import 'platform_native.dart' if (dart.library.html) 'platform_web.dart' as platform;
 
 typedef Json = Map<String, dynamic>;
 
@@ -15,11 +15,12 @@ class ApiError implements Exception {
 class GameApi {
   static const demo = bool.fromEnvironment('DEMO_GAME_API');
   static const team = !bool.fromEnvironment('LOCAL_GAME_API');
-  static const base = String.fromEnvironment('GAME_API_ORIGIN');
-  static const _tokenKey =
+  static const _configuredOrigin = String.fromEnvironment('GAME_API_ORIGIN');
+  static final base = _configuredOrigin.isEmpty ? platform.defaultApiOrigin : _configuredOrigin;
+  static final _tokenKey =
       demo ? 'cm71.demo.session' : 'cm71.access_token:$base';
-  String? get _token => web.window.sessionStorage[_tokenKey];
-  void clearToken() => web.window.sessionStorage.remove(_tokenKey);
+  String? get _token => platform.session[_tokenKey];
+  void clearToken() => platform.session.remove(_tokenKey);
   final _demo = _DemoApi();
 
   Future<dynamic> _send(
@@ -29,27 +30,21 @@ class GameApi {
     String? requestId,
   }) async {
     if (demo) return _demo.send(path, method, body, requestId, _token);
-    final request = web.HttpRequest();
-    request.open(method, '$base/api$path');
-    request.timeout = 25000;
     final token = team ? _token : null;
-    if (token != null)
-      request.setRequestHeader('Authorization', 'Bearer $token');
-    if (body != null)
-      request.setRequestHeader('Content-Type', 'application/json');
-    if (requestId != null)
-      request.setRequestHeader('Idempotency-Key', requestId);
-    final done = Future.any([
-      request.onLoad.first,
-      request.onError.first,
-      request.onTimeout.first,
-    ]);
-    request.send(body == null ? null : jsonEncode(body));
-    await done;
+    final response = await platform.sendRequest(
+      method,
+      '$base/api$path',
+      {
+        if (token != null) 'Authorization': 'Bearer $token',
+        if (body != null) 'Content-Type': 'application/json',
+        if (requestId != null) 'Idempotency-Key': requestId,
+      },
+      body == null ? null : jsonEncode(body),
+    );
 
-    final status = request.status ?? 0;
+    final status = response.status;
     try {
-      final raw = request.responseText ?? '';
+      final raw = response.body;
       final data = raw.isEmpty ? null : jsonDecode(raw);
       if (status >= 200 && status < 300) return data;
       final detail = team
@@ -86,7 +81,7 @@ class GameApi {
     if (token is! String || token.isEmpty || user is! Json) {
       throw const ApiError(502, '로그인 응답 형식이 올바르지 않아요.');
     }
-    web.window.sessionStorage[_tokenKey] = token;
+    platform.session[_tokenKey] = token;
     return user;
   }
 
@@ -193,10 +188,10 @@ class _DemoApi {
   ];
   final _retries = <String, Json>{};
   List<Json> get _games =>
-      (jsonDecode(web.window.sessionStorage[_key] ?? '[]') as List)
+      (jsonDecode(platform.session[_key] ?? '[]') as List)
           .cast<Json>();
   void _save(List<Json> games) =>
-      web.window.sessionStorage[_key] = jsonEncode(games);
+      platform.session[_key] = jsonEncode(games);
   String _now() => DateTime.now().toIso8601String();
 
   Json _summary(Json game) {

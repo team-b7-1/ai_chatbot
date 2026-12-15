@@ -1,28 +1,16 @@
 all:
-	@mkdir -p ./data
-	@docker-compose up --build
+	docker compose up --build -d
 
-clean :
-	-@docker stop $$(docker ps -aq)
-	-@docker rm $$(docker ps -aq)
-	-@docker rmi $$(docker images -aq)
-	-@docker volume rm $$(docker volume ls -q)
-	-@docker-compose down
-	-@docker image prune -af
-	-@docker network prune -f
-	-@docker network rm $$(docker network ls -q)
+web linux windows macos android ios:
+	@bash builder/build.sh $@
 
+clean:
+	docker compose down
 
-# clean :
-# @docker stop $$(docker ps -aq);
-# @docker rm $$(docker ps -aq);
-# @docker volume rm $$(docker volume ls -q);
-# @cd srcs && \
-# docker-compose down && \
-# docker image prune -af
-# @docker network prune -f
-fclean : clean
+fclean:
+	docker compose down --volumes
 
-re : fclean all
+re: clean
+	$(MAKE) all
 
-.PHONY: all clean fclean re
+.PHONY: all web linux windows macos android ios clean fclean re

@@ -1,6 +1,7 @@
 """초기 데이터 넣기 (API 명세 7장 seed)
 
-실행: python -m app.seed
+서버가 켜질 때 자동으로 실행된다 (app/main.py의 lifespan).
+직접 실행도 할 수 있다: python -m app.seed
 - 카테고리와 단어(app/data/words.json)를 DB에 넣는다.
 - .env의 ADMIN_EMAIL, ADMIN_PASSWORD로 관리자 계정 1개를 만든다.
 - 이미 있는 것은 건너뛴다. 여러 번 실행해도 중복되지 않는다.
@@ -13,25 +14,27 @@ from sqlmodel import Session, select
 from app.config import ADMIN_EMAIL, ADMIN_PASSWORD
 from app.db import create_db_and_tables, engine
 from app.models import Category, User, Word
+from app.models.user import UserRole
+from app.models.word import CategoryCode
 from app.security import hash_password
 
 WORDS_FILE = Path(__file__).parent / "data" / "words.json"
 
-# words.json은 한글 이름이 키라서, 영문 code와 설명은 여기에 둔다 (API 명세 7장)
+# words.json의 키(영문 code)별 한글 이름과 설명
 CATEGORY_INFO = {
-    "동물": {"code": "animal", "description": "살아 있는 생물을 맞혀보세요."},
-    "음식": {"code": "food", "description": "먹을 수 있는 것을 맞혀보세요."},
+    CategoryCode.animal: {"name": "동물", "description": "살아 있는 생물을 맞혀보세요."},
+    CategoryCode.food: {"name": "음식", "description": "먹을 수 있는 것을 맞혀보세요."},
 }
 
 
-def get_or_create_category(session: Session, name: str) -> tuple[Category, bool]:
+def get_or_create_category(session: Session, code: CategoryCode) -> tuple[Category, bool]:
     """카테고리를 찾고, 없으면 만든다. (카테고리, 새로 만들었는지)를 돌려준다."""
-    info = CATEGORY_INFO[name]
-    category = session.exec(select(Category).where(Category.code == info["code"])).first()
+    category = session.exec(select(Category).where(Category.code == code)).first()
     if category:
         return category, False
 
-    category = Category(code=info["code"], name=name, description=info["description"])
+    info = CATEGORY_INFO[code]
+    category = Category(code=code, name=info["name"], description=info["description"])
     session.add(category)
     session.flush()  # 저장 전에 id를 받아온다 (단어에 category_id를 넣어야 해서)
     return category, True
@@ -40,8 +43,9 @@ def get_or_create_category(session: Session, name: str) -> tuple[Category, bool]
 def seed_words(session: Session) -> None:
     data = json.loads(WORDS_FILE.read_text(encoding="utf-8"))
 
-    for category_name, items in data.items():
-        category, created = get_or_create_category(session, category_name)
+    for code_text, items in data.items():
+        code = CategoryCode(code_text)  # words.json에 없는 코드가 있으면 여기서 멈춘다
+        category, created = get_or_create_category(session, code)
 
         # 이 카테고리에 이미 있는 단어들
         existing = set(session.exec(select(Word.word).where(Word.category_id == category.id)).all())
@@ -61,7 +65,7 @@ def seed_words(session: Session) -> None:
             added += 1
 
         status = "새로 만듦" if created else "이미 있음"
-        print(f"[{category_name}] 카테고리 {status}, 단어 {added}개 추가 (전체 {len(items)}개)")
+        print(f"[{category.name}] 카테고리 {status}, 단어 {added}개 추가 (전체 {len(items)}개)")
 
 
 def seed_admin(session: Session) -> None:
@@ -79,14 +83,14 @@ def seed_admin(session: Session) -> None:
             email=email,
             password_hash=hash_password(ADMIN_PASSWORD),
             nickname="관리자",
-            role="admin",
+            role=UserRole.admin,
         )
     )
     print(f"[관리자] {email} 새로 만듦")
 
 
-def main() -> None:
-    create_db_and_tables()
+def run_seed() -> None:
+    """카테고리·단어·관리자를 넣는다. 서버 시작(lifespan)과 직접 실행 둘 다 이 함수를 쓴다."""
     with Session(engine) as session:
         seed_words(session)
         seed_admin(session)
@@ -95,4 +99,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    create_db_and_tables()
+    run_seed()

@@ -1,4 +1,13 @@
+from enum import Enum
+
 from sqlmodel import Field, SQLModel, UniqueConstraint
+
+
+class CategoryCode(str, Enum):
+    """카테고리 코드. 이름과 값을 같게 둬서 DB에도 "animal", "food"로 저장된다."""
+
+    animal = "animal"
+    food = "food"
 
 
 class Category(SQLModel, table=True):
@@ -7,7 +16,7 @@ class Category(SQLModel, table=True):
     __tablename__ = "categories"
 
     id: int | None = Field(default=None, primary_key=True)
-    code: str = Field(unique=True)  # "animal", "food"
+    code: CategoryCode = Field(unique=True)
     name: str                       # "동물", "음식"
     description: str
 

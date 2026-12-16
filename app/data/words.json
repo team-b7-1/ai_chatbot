@@ -1,5 +1,5 @@
 {
-  "동물": [
+  "animal": [
     {"word": "강아지", "aliases": ["개"], "level": "쉬움"},
     {"word": "고양이", "aliases": ["냥이"], "level": "쉬움"},
     {"word": "사자", "aliases": [], "level": "쉬움"},
@@ -103,7 +103,7 @@
     {"word": "이구아나", "aliases": [], "level": "어려움"},
     {"word": "두루미", "aliases": [], "level": "어려움"}
   ],
-  "음식": [
+  "food": [
     {"word": "김치찌개", "aliases": [], "level": "쉬움"},
     {"word": "된장찌개", "aliases": [], "level": "쉬움"},
     {"word": "라면", "aliases": [], "level": "쉬움"},

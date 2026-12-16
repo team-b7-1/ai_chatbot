@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.config import check_required_settings
+from app.seed import run_seed
 from app import models  # noqa: F401  모델을 불러와야 테이블이 만들어진다
 from app.db import create_db_and_tables
 
@@ -11,6 +12,7 @@ from app.db import create_db_and_tables
 async def lifespan(app: FastAPI):
     check_required_settings()  # 필수 환경 변수가 없으면 여기서 멈춘다
     create_db_and_tables()     # 없는 테이블을 만든다
+    run_seed()                 # 카테고리·단어·관리자를 넣는다 (이미 있으면 건너뜀)
     yield
 
 

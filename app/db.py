@@ -1,3 +1,4 @@
+from sqlalchemy import event
 from sqlmodel import Session, SQLModel, create_engine
 
 from app.config import DATABASE_URL
@@ -7,6 +8,15 @@ from app.config import DATABASE_URL
 connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
 
 engine = create_engine(DATABASE_URL, connect_args=connect_args)
+
+if DATABASE_URL.startswith("sqlite"):
+
+    @event.listens_for(engine, "connect")
+    def enable_sqlite_foreign_keys(dbapi_connection, connection_record):
+        """SQLite는 외래 키 검사가 기본으로 꺼져 있다. 연결할 때마다 켠다."""
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
 
 
 def create_db_and_tables():

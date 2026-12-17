@@ -27,7 +27,7 @@ def start_game(request: GameStartRequest,
     """로그인한 사용자의 게임 시작 요청을 받는다."""
     game, category = start_game_service(session, user.id, request.category)
     # API 명세 4장 5번 : 게임 시작 응답
-    return {"id": game.id, 
+    return {"id": game.id,
             "status": game.status,
             "used_count": game.used_count,  # 질문을 사용한 횟수
             "max_count": game.max_count,    # 질문할 수 있는 최대 횟수: 20회

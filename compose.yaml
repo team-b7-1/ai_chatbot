@@ -3,11 +3,21 @@
 #   서버:  docker compose --profile tunnel up --build -d
 #          cloudflared가 Cloudflare Tunnel로 cm71-api.unbrdn.me를 backend:8000에 연결한다.
 # 값은 .env에서 읽는다 (.env.example 참고). DB와 AI 호출 로그는 backend-data 볼륨에 남는다.
+
+# 컨테이너 표준 출력 로그(docker logs)는 서비스마다 10MB x 3개까지만 남긴다.
+# 기본값은 제한이 없어 서버 디스크가 언젠가 가득 찬다.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   backend:
     build: .
     image: cm71-backend
     restart: unless-stopped
+    logging: *default-logging
     env_file:
       - .env
     environment:
@@ -30,6 +40,7 @@ services:
     image: cloudflare/cloudflared:latest
     profiles: ["tunnel"]
     restart: unless-stopped
+    logging: *default-logging
     command: tunnel --no-autoupdate run
     environment:
       # .env의 TUNNEL_TOKEN만 넘긴다. 다른 키는 cloudflared에 주지 않는다.

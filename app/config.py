@@ -38,6 +38,9 @@ CORS_ALLOW_ORIGINS = [
     if origin.strip()
 ]
 
+# 비밀번호 해시(Argon2)를 동시에 몇 개까지 계산할지. 1개에 메모리 약 64MB라 작은 서버를 보호한다
+PASSWORD_HASH_CONCURRENCY = max(1, int(os.getenv("PASSWORD_HASH_CONCURRENCY", "").strip() or "4"))
+
 # 로그인 유지 시간: 24시간 (API 명세 3장). 초 단위
 ACCESS_TOKEN_EXPIRE_SECONDS = 60 * 60 * 24
 

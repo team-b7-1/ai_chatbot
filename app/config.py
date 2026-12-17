@@ -19,6 +19,8 @@ ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
 AI_PROVIDER = os.getenv("AI_PROVIDER", "").strip().lower() or "mock"
 # 모델 ID. 비우면 제공자별 기본 모델을 쓴다
 AI_MODEL = os.getenv("AI_MODEL", "").strip()
+# AI_PROVIDER=gemini 일 때 쓰는 값
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 # AI_PROVIDER=codyssey 일 때 쓰는 값
 CODYSSEY_OPENAI_API_KEY = os.getenv("CODYSSEY_OPENAI_API_KEY", "").strip()
 CODYSSEY_OPENAI_BASE_URL = os.getenv("CODYSSEY_OPENAI_BASE_URL", "").strip() or "https://copa.codyssey.kr/v1"
@@ -28,6 +30,7 @@ AI_CALL_LOG_DIR = os.getenv("AI_CALL_LOG_DIR", "").strip() or "logs/ai_calls"
 # AI 제공자마다 꼭 있어야 하는 값
 AI_REQUIRED_SETTINGS = {
     "mock": {},
+    "gemini": {"GEMINI_API_KEY": GEMINI_API_KEY},
     "codyssey": {"CODYSSEY_OPENAI_API_KEY": CODYSSEY_OPENAI_API_KEY},
 }
 

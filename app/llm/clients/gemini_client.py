@@ -2,7 +2,7 @@
 
 공식 SDK(google-genai)를 쓴다.
 
-설정 (app/llm/config.py):
+환경 변수 (app/config.py에서 읽고 검증한다):
     GEMINI_API_KEY  필수
     AI_MODEL        선택. 기본 gemini-3.5-flash-lite
 """
@@ -12,7 +12,7 @@ import time
 from google import genai
 from google.genai import errors, types
 
-from app.llm import config
+from app import config
 from app.llm.clients.base import AIError, AITimeoutError, LLMResult
 
 DEFAULT_MODEL = "gemini-3.5-flash-lite"

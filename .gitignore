@@ -7,6 +7,9 @@
 *.db
 *.sqlite3
 
+# 로그 (AI 호출 로그 파일 등. 실행하면 생기는 파일이라 커밋하지 않음)
+logs/
+
 # Python
 __pycache__/
 *.pyc

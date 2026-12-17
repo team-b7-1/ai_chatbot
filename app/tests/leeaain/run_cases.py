@@ -11,7 +11,6 @@ pytest가 자동으로 돌리지 않는다.
 """
 
 import json
-import os
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -19,8 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 
-from dotenv import load_dotenv  # noqa: E402
-
+from app import config  # noqa: E402
 from app.llm.clients import AIError, get_llm_client  # noqa: E402
 from app.llm.prompt_loader import build_user_message, render_system_prompt  # noqa: E402
 from app.tests.leeaain.result_file import save_cases_result  # noqa: E402
@@ -31,8 +29,7 @@ MAX_ERRORS_IN_A_ROW = 3  # 키·주소 문제일 때 케이스 전체를 헛돌�
 
 
 def main() -> int:
-    load_dotenv(ROOT / ".env")
-    provider = os.environ.get("AI_PROVIDER") or "mock"
+    provider = config.AI_PROVIDER
     try:
         client = get_llm_client()
     except AIError as e:

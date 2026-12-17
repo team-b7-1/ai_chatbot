@@ -3,20 +3,19 @@
 게이트웨이의 OpenAI 호환 채팅 엔드포인트(/v1/chat/completions)를 쓴다.
 발급받은 키는 OpenAI 본사 키가 아니라 게이트웨이용 virtual key라서 base_url을 꼭 지정해야 한다.
 
-환경 변수:
+환경 변수 (app/config.py에서 읽고 검증한다):
     CODYSSEY_OPENAI_API_KEY   필수
     CODYSSEY_OPENAI_BASE_URL  선택. 기본 https://copa.codyssey.kr/v1 (끝에 /v1 포함)
     AI_MODEL                  선택. 기본 gpt-5.4-mini (게이트웨이 모델 표의 모델 ID)
 """
 
-import os
 import time
 
 import openai
 
+from app import config
 from app.llm.clients.base import AIError, AITimeoutError, LLMResult
 
-DEFAULT_BASE_URL = "https://copa.codyssey.kr/v1"
 DEFAULT_MODEL = "gpt-5.4-mini"
 
 
@@ -27,13 +26,13 @@ class CodysseyClient:
         base_url: str | None = None,
         model: str | None = None,
     ):
-        api_key = api_key or os.environ.get("CODYSSEY_OPENAI_API_KEY")
+        api_key = api_key or config.CODYSSEY_OPENAI_API_KEY
         if not api_key:
             raise AIError("CODYSSEY_OPENAI_API_KEY 가 설정되지 않았습니다.")
-        self.model = model or os.environ.get("AI_MODEL") or DEFAULT_MODEL
+        self.model = model or config.AI_MODEL or DEFAULT_MODEL
         self._client = openai.OpenAI(
             api_key=api_key,
-            base_url=base_url or os.environ.get("CODYSSEY_OPENAI_BASE_URL") or DEFAULT_BASE_URL,
+            base_url=base_url or config.CODYSSEY_OPENAI_BASE_URL,
             # SDK가 스스로 재시도하면 제한 시간을 넘길 수 있어서 끈다. 재시도는 answer_turn이 정한다.
             max_retries=0,
         )

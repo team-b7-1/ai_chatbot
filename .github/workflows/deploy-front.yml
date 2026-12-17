@@ -8,7 +8,7 @@ name: deploy-front
 
 on:
   push:
-    branches: [develop]
+    branches: [develop, chore/CM71-85-deploy-front] # 임시: 머지 전 배포 확인용
     paths:
       - "front/**"
       - ".github/workflows/deploy-front.yml"

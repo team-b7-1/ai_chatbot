@@ -49,6 +49,23 @@ ssh ubuntu@<VM IP> 'cd ~/cm71 && git pull -q && docker compose --profile tunnel 
 
 ## DB 다루기
 
+### 브라우저로 보기 (sqlite-web, 읽기 전용)
+
+평소에는 꺼 두고 볼 때만 켠다. 메모리 약 30MB (상한 128MB). 서버 밖에서는 열리지 않아 SSH 터널로 본다.
+
+```bash
+# 1. VM에서 켜기
+ssh ubuntu@<VM IP> 'cd ~/cm71 && docker compose --profile dbtool up -d --build dbtool'
+# 2. 내 컴퓨터에서 터널 (이 창은 열어 둔다) 후 http://localhost:8080
+ssh -N -L 8080:127.0.0.1:8080 ubuntu@<VM IP>
+# 3. 다 보면 끄기
+ssh ubuntu@<VM IP> 'cd ~/cm71 && docker compose --profile dbtool stop dbtool'
+```
+
+볼륨을 읽기 전용으로 붙여서 화면에서 데이터를 바꿀 수 없다. 사람이 몰리는 시간(시연 등)에는 켜지 않는다.
+
+### 그 밖의 방법
+
 - 조회만: `docker compose exec -T backend python -c "import sqlite3; ..."` (`/data/app.db`)
 - 내 컴퓨터로 사본 받기: `~/backups`의 최신 `app-*.db.gz`를 `scp`로 내려받아 `gunzip`
 - 복원: `docker compose stop backend` 후 사본을 볼륨의 `app.db`에 덮어쓰고 `docker compose start backend`

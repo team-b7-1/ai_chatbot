@@ -56,8 +56,9 @@ ssh ubuntu@<VM IP> 'cd ~/cm71 && git pull -q && docker compose --profile tunnel 
 ```bash
 # 1. VM에서 켜기
 ssh ubuntu@<VM IP> 'cd ~/cm71 && docker compose --profile dbtool up -d --build dbtool'
-# 2. 내 컴퓨터에서 터널 (이 창은 열어 둔다) 후 http://localhost:8080
-ssh -N -L 8080:127.0.0.1:8080 ubuntu@<VM IP>
+# 2. 내 컴퓨터에서 터널 (이 창은 열어 둔다) 후 http://localhost:18080
+#    내 컴퓨터 쪽 포트는 18080. 8080은 로컬 개발 도구가 자주 써서 겹친다
+ssh -N -L 18080:127.0.0.1:8080 ubuntu@<VM IP>
 # 3. 다 보면 끄기
 ssh ubuntu@<VM IP> 'cd ~/cm71 && docker compose --profile dbtool stop dbtool'
 ```

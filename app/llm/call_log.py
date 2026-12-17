@@ -8,14 +8,13 @@
 
 LLM을 부르는 함수에 @log_ai_call을 붙이면 둘 다 자동으로 남는다.
 
-환경 변수:
+환경 변수 (app/config.py에서 읽는다):
     AI_CALL_LOG_DIR  선택. 로그 파일을 둘 폴더. 기본 logs/ai_calls (저장소 루트 기준)
 """
 
 import functools
 import json
 import logging
-import os
 import sys
 import threading
 import time
@@ -24,12 +23,12 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from app import config
 from app.llm.clients.base import AIError, AIFormatError, AITimeoutError
 
 logger = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_DIR = "logs/ai_calls"
 KST = ZoneInfo("Asia/Seoul")
 
 # 한 줄에 들어가는 필드 (docs/prompt-spec.md 8장).
@@ -53,7 +52,7 @@ _lock = threading.Lock()  # 여러 요청이 동시에 써도 줄이 섞이지 �
 
 
 def log_dir() -> Path:
-    path = Path(os.environ.get("AI_CALL_LOG_DIR") or DEFAULT_DIR)
+    path = Path(config.AI_CALL_LOG_DIR)
     return path if path.is_absolute() else ROOT / path
 
 

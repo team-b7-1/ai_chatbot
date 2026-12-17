@@ -18,7 +18,6 @@ pytest가 자동으로 돌리지 않는다.
 """
 
 import json
-import os
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -26,8 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 
-from dotenv import load_dotenv  # noqa: E402
-
+from app import config  # noqa: E402
 from app.llm.clients import AIError, AITimeoutError, get_llm_client  # noqa: E402
 from app.llm.prompt_loader import build_user_message, render_system_prompt  # noqa: E402
 from app.tests.leeaain.result_file import save_result  # noqa: E402
@@ -42,7 +40,6 @@ SCREEN_TEXT = {"YES": "예", "NO": "아니오", "UNANSWERABLE": "답변 불가"}
 
 
 def main() -> int:
-    load_dotenv(ROOT / ".env")
     system = render_system_prompt(ANSWER, CATEGORY, ALIASES)
 
     try:
@@ -68,7 +65,7 @@ def main() -> int:
             print(f"결과 저장: {path.relative_to(ROOT)}")
         return code
 
-    provider = os.environ.get("AI_PROVIDER") or "mock"
+    provider = config.AI_PROVIDER
     print(f"정답: {ANSWER} ({CATEGORY}) · provider: {provider} · 모델: {client.model} · 프롬프트: answer_turn")
     print(f"입력을 최대 {MAX_TURNS}번 주고받습니다. 그만하려면 q\n")
 

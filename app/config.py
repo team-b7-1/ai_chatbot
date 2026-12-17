@@ -31,6 +31,13 @@ AI_REQUIRED_SETTINGS = {
     "codyssey": {"CODYSSEY_OPENAI_API_KEY": CODYSSEY_OPENAI_API_KEY},
 }
 
+# 브라우저에서 API를 부를 수 있는 프론트 주소 목록 (쉼표로 구분). 비우면 배포 주소만 허용
+CORS_ALLOW_ORIGINS = [
+    origin.strip().rstrip("/")
+    for origin in (os.getenv("CORS_ALLOW_ORIGINS", "").strip() or "https://cm71.unbrdn.me").split(",")
+    if origin.strip()
+]
+
 # 로그인 유지 시간: 24시간 (API 명세 3장). 초 단위
 ACCESS_TOKEN_EXPIRE_SECONDS = 60 * 60 * 24
 

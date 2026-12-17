@@ -7,7 +7,7 @@ from app.seed import run_seed
 from app import models  # noqa: F401  모델을 불러와야 테이블이 만들어진다
 from app.db import create_db_and_tables
 from app.errors import register_error_handlers
-from app.routers import auth
+from app.routers import auth, games
 
 
 @asynccontextmanager
@@ -21,6 +21,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="AI 스무고개 API", lifespan=lifespan)
 register_error_handlers(app)
 app.include_router(auth.router)
+app.include_router(games.router)
 
 
 @app.get("/api/health")

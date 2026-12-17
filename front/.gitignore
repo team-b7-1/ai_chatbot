@@ -1,0 +1,6 @@
+.dart_tool/
+.flutter-plugins*
+build/
+.idea/
+*.sqlite3*
+.venv/

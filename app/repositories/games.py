@@ -1,12 +1,6 @@
 from sqlmodel import Session, select
 from sqlalchemy import func
-from app.models import Category, Word
-
-# API 명세 4장 5번 : 선택한 카테고리 확인
-def get_category_by_code(session: Session, code: str) -> Category | None:
-    """카테고리 코드로 DB에서 해당 카테고리를 찾는다."""
-    statement = select(Category).where(Category.code == code)   # 예 : "animal"
-    return session.exec(statement).first()
+from app.models import Word
 
 def save_game(session, game):
     """전달받은 게임을 DB에 저장할 수 있도록 세션에 추가한다."""

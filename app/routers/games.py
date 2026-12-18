@@ -3,6 +3,7 @@ from pydantic import BaseModel
 
 from app.deps import get_current_user
 from app.models import User
+from app.models.word import CategoryCode
 
 from sqlmodel import Session
 from app.db import get_session
@@ -17,7 +18,7 @@ router = APIRouter(prefix="/api/games", tags=["게임"])
 class GameStartRequest(BaseModel):
     """게임을 시작할 때 선택한 카테고리 코드를 받는다."""
 
-    category: str   # 예 : "animal"
+    category: CategoryCode   # 선택지 : "animal" | "food"
 
 # API 명세 4장 5번 : POST /api/games
 @router.post("", status_code = 201)

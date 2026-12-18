@@ -48,7 +48,7 @@ class GeminiClient:
             raise AIError(f"LLM API 오류 ({e.code}): {e.message}") from e
         except Exception as e:
             # SDK가 쓰는 HTTP 라이브러리의 오류 (연결 실패, 제한 시간 초과)가 그대로 올라온다.
-            if _is_timeout(e):
+            if self._is_timeout(e):
                 raise AITimeoutError(f"LLM 응답 시간 초과 ({timeout:.0f}초)") from e
             raise AIError("LLM 서버에 연결하지 못했습니다.") from e
 
@@ -58,7 +58,7 @@ class GeminiClient:
             raise AIError("LLM이 빈 응답을 돌려주었습니다.")
         return LLMResult(text=text.strip(), model=response.model_version or self.model, latency_ms=latency_ms)
 
-
-def _is_timeout(error: Exception) -> bool:
-    """HTTP 라이브러리 종류와 상관없이, 이름에 Timeout이 들어간 오류면 시간 초과로 본다."""
-    return any("Timeout" in cls.__name__ for cls in type(error).__mro__)
+    @staticmethod
+    def _is_timeout(error: Exception) -> bool:
+        """HTTP 라이브러리 종류와 상관없이, 이름에 Timeout이 들어간 오류면 시간 초과로 본다."""
+        return any("Timeout" in cls.__name__ for cls in type(error).__mro__)

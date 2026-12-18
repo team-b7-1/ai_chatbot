@@ -31,4 +31,8 @@ def _create_client(provider: str) -> LLMClient:
         from app.llm.clients.codyssey_client import CodysseyClient
 
         return CodysseyClient()
+    if provider == "gemini":
+        from app.llm.clients.gemini_client import GeminiClient
+
+        return GeminiClient()
     raise AIError(f"AI_PROVIDER={provider} 에 맞는 클라이언트가 없습니다.")

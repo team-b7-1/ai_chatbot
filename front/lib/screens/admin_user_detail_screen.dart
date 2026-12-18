@@ -75,6 +75,13 @@ extension _AdminUserDetailScreen on _GameAppState {
                 ),
               ),
             ),
+          if (nextLogPosition != null)
+            Center(
+              child: OutlinedButton(
+                onPressed: loading ? null : loadMoreLogs,
+                child: const Text('더 보기'),
+              ),
+            ),
         ],
       );
 }

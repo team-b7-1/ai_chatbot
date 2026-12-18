@@ -47,6 +47,7 @@
 | 404 | `NOT_FOUND` | 없는 게임, 또는 남의 게임 |
 | 409 | `EMAIL_TAKEN` | 이미 가입된 이메일 |
 | 409 | `GAME_ENDED` | 끝난 게임에 입력하거나 포기 |
+| 500 | `INTERNAL_ERROR` | 서버 데이터 문제. 클라이언트가 고칠 수 없는 경우 (예: 올바른 카테고리인데 DB에 카테고리·단어가 없음, seed 누락) |
 | 502 | `AI_ERROR` | AI 호출 실패, 또는 AI 응답 형식이 틀림 (1회 재시도 후) |
 | 504 | `AI_TIMEOUT` | AI 응답 시간 초과 (10초) |
 
@@ -202,7 +203,7 @@ DB `categories` 테이블에서 읽는다. 카테고리를 늘려도 프론트�
 }
 ```
 
-에러: 400 `VALIDATION_ERROR` (없는 카테고리)
+에러: 400 `VALIDATION_ERROR` (없는 카테고리), 500 `INTERNAL_ERROR` (카테고리 코드는 맞는데 DB에 카테고리나 쓸 수 있는 단어가 없음)
 
 서버가 그 카테고리의 단어 중 하나를 무작위로 골라 `games.word_id`에 연결한다. AI를 부르지 않는다.
 
@@ -432,7 +433,7 @@ def answer_turn(
 4. `answer_turn` 호출 (이 안에서 AI 호출 로그 기록). 예외면 게임 기록 저장·차감 없이 502/504. AI 호출 기록에는 실패가 남는다
 5. `used_count + 1` (아래 "동시에 온 입력" 방식으로)
 6. `is_correct`면 `reply = CORRECT`, 게임 `success`. 아니고 `used_count`가 20이면 게임 `failed`
-   (판정 함수로 한 번 더 확인할지는 8장 확인 필요)
+   (정답 여부는 LLM 판단만 쓴다. 판정 함수로 다시 확인하지 않음, 12/14 회의)
 7. `game_messages`에 저장 (`idempotency_key`, `request_id` 포함)과 `games` 갱신을 한 번에 저장
 8. 응답
 
@@ -449,6 +450,7 @@ SQLite와 PostgreSQL 둘 다 돌아가도록 두 DB에 공통으로 있는 타�
 | `game_messages` | id, game_id, seq, content, kind (`question`/`guess`), reply, idempotency_key (선택), request_id, created_at. (`game_id`, `idempotency_key`) unique, (`game_id`, `seq`) unique | 최정윤 |
 
 - 정답 단어는 `games.word_id`로 연결한다.
+- 게임과 메시지 모델은 `app/models/game.py` 한 파일에 둔다 (`Game`, `GameMessage`, 12/14 회의).
 - `game_messages` 한 줄은 입력과 AI 답을 같이 담는다 (사용자 줄, AI 줄을 따로 두지 않음). 답까지 나온 뒤 한 번만 저장하고 고치지 않으므로 메시지에는 상태가 없다. 게임 상태는 `games.status`에만 있다.
 - 같은 `request_id`로 AI 호출 로그에서 그 입력의 판단 근거(`reason`)를 찾는다. 관리자 게임 대화 내용(13번)에서 쓴다.
 
@@ -484,7 +486,7 @@ WHERE id = :game_id AND status = 'in_progress' AND used_count < max_count
 ## 8. 팀 확인 필요
 
 - [ ] 진행 중인 게임이 있을 때 새 게임 시작: 그냥 허용(지금) vs 409로 막고 이어서 하기
-- [ ] 판정 함수 보조 확인: LLM이 정답이라고 해도 입력에 정답·동의어가 없으면 오답 처리할지 ([game-rules 3.2](game-rules.md#32-판정-함수로-한-번-더-확인-제안-팀-결정-필요)). 제안: 채택
+- [x] 판정 함수 보조 확인: **쓰지 않음.** 정답 판정은 AI에 맡기고, `aliases`는 예외 표기와 꼭 정답 처리할 단어에만 넣는다 (12/14 회의, [game-rules 3.2](game-rules.md#32-정답-여부도-llm-판단만-쓴다-1214-회의))
 - [ ] 토큰 만료 24시간, 입력 제한 값(닉네임 2~12자, 입력 100자) 동의
 - [ ] 관리자 사용자 상세 새로고침용 `GET /api/admin/users/{user_id}` 추가 여부
 - [ ] 관리자 채팅 로그(13번) 화면: 회의 범위에는 있고 프로토타입에는 없음

@@ -1,11 +1,14 @@
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
-from app.config import check_required_settings
+from app.config import CORS_ALLOW_ORIGINS, check_required_settings
 from app.seed import run_seed
 from app import models  # noqa: F401  모델을 불러와야 테이블이 만들어진다
 from app.db import create_db_and_tables
+from app.errors import register_error_handlers
+from app.routers import auth, categories, games
 
 
 @asynccontextmanager
@@ -17,6 +20,19 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="AI 스무고개 API", lifespan=lifespan)
+register_error_handlers(app)
+# 프론트(cm71.unbrdn.me)와 API(cm71-api.unbrdn.me)의 주소가 달라서 브라우저 요청을 허용한다.
+# 로그인은 쿠키가 아니라 Authorization 헤더(Bearer 토큰)라 credentials는 켜지 않는다.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=CORS_ALLOW_ORIGINS,
+    allow_methods=["GET", "POST", "PATCH", "DELETE"],
+    allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
+    max_age=600,
+)
+app.include_router(auth.router)
+app.include_router(games.router)
+app.include_router(categories.router)
 
 
 @app.get("/api/health")

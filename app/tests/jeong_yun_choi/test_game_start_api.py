@@ -100,6 +100,38 @@ class GameStartApiTests(unittest.TestCase):
             games = session.exec(select(Game)).all()
             self.assertEqual(len(games), 0)
 
+    def test_start_game_with_missing_category_data(self):
+        """유효한 카테고리가 DB에 없으면 공통 500 오류를 반환한다."""
+        response = self.client.post("/api/games", json={"category": "food"})
+
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(response.json(), {
+            "code": "INTERNAL_ERROR",
+            "message": "서버 데이터에 문제가 있습니다.",
+            "request_id": None,
+        })
+        with Session(self.engine) as session:
+            self.assertEqual(session.exec(select(Game)).all(), [])
+
+    def test_start_game_without_active_words(self):
+        """카테고리에 활성 단어가 없으면 공통 500 오류를 반환한다."""
+        with Session(self.engine) as session:
+            word = session.exec(select(Word)).one()
+            word.is_active = False
+            session.add(word)
+            session.commit()
+
+        response = self.client.post("/api/games", json={"category": "animal"})
+
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(response.json(), {
+            "code": "INTERNAL_ERROR",
+            "message": "서버 데이터에 문제가 있습니다.",
+            "request_id": None,
+        })
+        with Session(self.engine) as session:
+            self.assertEqual(session.exec(select(Game)).all(), [])
+
     def test_start_game_without_login(self):
         """로그인하지 않은 요청은 게임을 시작할 수 없다."""
         self.app.dependency_overrides.pop(get_current_user)

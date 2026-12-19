@@ -2,7 +2,7 @@ import unittest
 
 from pydantic import ValidationError
 
-from app.message_input import GameMessageRequest
+from app.routers.games import GameMessageRequest
 
 
 class GameMessageInputTests(unittest.TestCase):

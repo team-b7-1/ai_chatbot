@@ -2,7 +2,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Request
 from fastapi import Header
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 
 from app.deps import get_current_user
 from app.models import User
@@ -12,7 +12,6 @@ from sqlmodel import Session
 from app.db import get_session
 
 from app.services.games import start_game as start_game_service
-from app.message_input import GameMessageRequest
 from app.services.messages import (
     build_existing_message_response,
     prepare_message_request,
@@ -28,6 +27,19 @@ class GameStartRequest(BaseModel):
     """게임을 시작할 때 선택한 카테고리 코드를 받는다."""
 
     category: CategoryCode   # 선택지 : "animal" | "food"
+
+
+# API 명세 4장 6번 : 질문·정답 입력 요청
+class GameMessageRequest(BaseModel):
+    """사용자가 입력한 질문이나 정답 시도를 받는다."""
+
+    content: str = Field(min_length=1, max_length=100)  # 예 : "동물이야?"
+
+    @field_validator("content", mode="before")
+    @classmethod
+    def trim_content(cls, value):
+        """입력 문자열의 앞뒤 공백을 제거한다."""
+        return value.strip() if isinstance(value, str) else value
 
 # API 명세 4장 5번 : POST /api/games
 @router.post("", status_code = 201)

@@ -12,6 +12,7 @@ from sqlmodel import Session
 from app.db import get_session
 
 from app.services.games import start_game as start_game_service
+from app.services.games import get_game_detail, give_up_game
 from app.services.messages import (
     build_existing_message_response,
     prepare_message_request,
@@ -21,6 +22,26 @@ from app.services.messages import (
 
 # API 명세 4장 : 게임 API의 공통 주소
 router = APIRouter(prefix="/api/games", tags=["게임"])
+
+
+@router.post("/{game_id}/give-up")
+def give_up(
+    game_id: int,
+    user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """로그인한 사용자의 진행 중인 게임을 포기한다."""
+    return give_up_game(session, game_id, user.id)
+
+
+@router.get("/{game_id}")
+def read_game_detail(
+    game_id: int,
+    user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """로그인한 사용자의 게임과 문답을 조회한다."""
+    return get_game_detail(session, game_id, user.id)
 
 # API 명세 4장 5번 : 게임 시작 요청
 class GameStartRequest(BaseModel):

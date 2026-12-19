@@ -2,6 +2,21 @@ from sqlmodel import Session, select
 from sqlalchemy import func, update
 from app.models import Game, Word
 
+def mark_game_given_up(session: Session, game_id: int, user_id: int, ended_at):
+    """본인의 진행 중인 게임만 포기 상태로 변경한다."""
+    statement = (
+        update(Game)
+        .where(
+            Game.id == game_id,
+            Game.user_id == user_id,
+            Game.status == "in_progress",
+        )
+        .values(status="given_up", ended_at=ended_at)
+        .returning(Game.id)
+    )
+    return session.exec(statement).scalar_one_or_none()
+
+
 def save_game(session, game):
     """전달받은 게임을 DB에 저장할 수 있도록 세션에 추가한다."""
     session.add(game)

@@ -1,4 +1,7 @@
-from fastapi import APIRouter, Depends
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, Request
+from fastapi import Header
 from pydantic import BaseModel
 
 from app.deps import get_current_user
@@ -9,6 +12,12 @@ from sqlmodel import Session
 from app.db import get_session
 
 from app.services.games import start_game as start_game_service
+from app.message_input import GameMessageRequest
+from app.services.messages import (
+    build_existing_message_response,
+    prepare_message_request,
+    process_new_message,
+)
 
 
 # API 명세 4장 : 게임 API의 공통 주소
@@ -41,3 +50,30 @@ def start_game(request: GameStartRequest,
                 "name": category.name,      # 카테고리 이름 (예 : "동물")
                 }
             }
+
+# API 명세 4장 6번: 질문·정답 입력
+@router.post("/{game_id}/messages")
+def send_message(
+    game_id: int,
+    request: GameMessageRequest,
+    http_request: Request,
+    user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+):
+    """질문을 받아 본인 게임과 기존 요청을 확인한다."""
+    game, existing_message = prepare_message_request(
+        session=session,
+        game_id=game_id,
+        user_id=user.id,
+        idempotency_key=idempotency_key,
+    )
+
+    # 이미 처리된 요청은 기존 문답과 현재 게임 정보를 반환한다.
+    if existing_message is not None:
+        return build_existing_message_response(session, game, existing_message)
+
+    # 요청 식별자를 AI 로그와 문답 기록에 함께 사용한다.
+    request_id = getattr(http_request.state, "request_id", None) or str(uuid4())
+    http_request.state.request_id = request_id
+    return process_new_message(session, game, request.content, idempotency_key, request_id)

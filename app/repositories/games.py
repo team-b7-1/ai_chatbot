@@ -2,6 +2,31 @@ from sqlmodel import Session, select
 from sqlalchemy import func, update
 from app.models import Game, Word
 
+
+def list_user_games(session, user_id, status, limit, offset):
+    """본인의 게임을 조건에 맞춰 최근 시작 순으로 조회한다."""
+    conditions = [Game.user_id == user_id]
+    if status is not None:
+        conditions.append(Game.status == status)
+    total = session.exec(
+        select(func.count()).select_from(Game).where(*conditions)
+    ).one()
+    games = session.exec(
+        select(Game).where(*conditions)
+        .order_by(Game.started_at.desc(), Game.id.desc())
+        .offset(offset).limit(limit)
+    ).all()
+    return total, games
+
+
+def count_user_game_statuses(session, user_id):
+    """본인 게임을 상태별로 세어 반환한다."""
+    return session.exec(
+        select(Game.status, func.count(Game.id))
+        .where(Game.user_id == user_id)
+        .group_by(Game.status)
+    ).all()
+
 def mark_game_given_up(session: Session, game_id: int, user_id: int, ended_at):
     """본인의 진행 중인 게임만 포기 상태로 변경한다."""
     statement = (

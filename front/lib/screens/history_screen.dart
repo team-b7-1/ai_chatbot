@@ -1,25 +1,46 @@
 part of '../app.dart';
 
 extension _HistoryScreen on _GameAppState {
+  Widget historyFilters(ValueChanged<HistoryFilter> onSelect) => Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final filter in HistoryFilter.values)
+            ChoiceChip(
+              label: Text(stats.isEmpty
+                  ? filter.label
+                  : '${filter.label} ${stats[filter.key] ?? 0}판'),
+              selected: historyFilter == filter,
+              selectedColor: green,
+              checkmarkColor: Colors.white,
+              labelStyle: TextStyle(
+                color: historyFilter == filter ? Colors.white : ink,
+              ),
+              onSelected: loading
+                  ? null
+                  : (selected) {
+                      if (selected) onSelect(filter);
+                    },
+            ),
+        ],
+      );
+
   Widget historyPage() => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           heading('내 기록과 전적', '게임별 질문과 AI 답변을 다시 볼 수 있어요.'),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final (label, key) in [
-                ('전체', 'total'),
-                ('성공', 'success'),
-                ('실패', 'failure'),
-                ('포기', 'give_up'),
-              ])
-                Chip(label: Text('$label ${stats[key] ?? 0}판')),
-            ],
-          ),
+          historyFilters(filterHistory),
+          if (stats.isEmpty)
+            TextButton(
+              onPressed:
+                  loading ? null : () => run(() => loadHistory(historyFilter)),
+              child: const Text('전적을 불러오지 못했어요. 다시 시도'),
+            ),
           const SizedBox(height: 16),
-          if (games.isEmpty) const Text('아직 게임 기록이 없어요.'),
+          if (games.isEmpty)
+            Text(historyFilter == HistoryFilter.all
+                ? '아직 게임 기록이 없어요.'
+                : '선택한 상태의 게임이 없어요.'),
           if (games.isNotEmpty)
             LayoutBuilder(
               builder: (context, constraints) {

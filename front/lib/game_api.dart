@@ -120,18 +120,20 @@ class GameApi {
         },
       };
 
+  static String screenStatus(String status) => switch (status) {
+        'in_progress' => 'active',
+        'failed' => 'failure',
+        'given_up' => 'give_up',
+        _ => status,
+      };
+
   // Keep the existing screen model stable for the local FastAPI and team API.
   Json game(Json data) {
     if (!team) return data;
     return {
       ...data,
       'game_id': data['id'].toString(),
-      'status': switch (data['status']) {
-        'in_progress' => 'active',
-        'failed' => 'failure',
-        'given_up' => 'give_up',
-        _ => data['status'],
-      },
+      'status': screenStatus(data['status'] as String),
       if (data.containsKey('messages'))
         'questions': rows(data, 'messages').map(_turn).toList(),
     };
@@ -281,9 +283,13 @@ class _DemoApi {
     if (uri.path == '/admin/logs') return page(const []);
     if (uri.path == '/admin/games' ||
         (uri.path == '/games' && method == 'GET')) {
-      return page(visible.map(_summary).toList());
+      final status = uri.queryParameters['status'];
+      return page(visible
+          .where((game) => status == null || game['status'] == status)
+          .map(_summary)
+          .toList());
     }
-    if (uri.path == '/games/stats') {
+    if (uri.path == '/me/stats') {
       final counts = {
         for (final status in ['success', 'failed', 'given_up', 'in_progress'])
           status: visible.where((g) => g['status'] == status).length

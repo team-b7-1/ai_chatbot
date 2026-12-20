@@ -83,6 +83,7 @@ class _GameAppState extends State<GameApp> {
   Json? game;
   Json? selectedUser;
   Json stats = {};
+  HistoryFilter historyFilter = HistoryFilter.all;
   List<Json> games = [], users = [], logs = [];
   LogPosition? nextLogPosition;
   List<Json> availableCategories = [];
@@ -205,6 +206,7 @@ class _GameAppState extends State<GameApp> {
                             logs = [];
                             nextLogPosition = null;
                             stats = {};
+                            historyFilter = HistoryFilter.all;
                             this.resetInput();
                             go(Screen.login, replace: true);
                           }),

@@ -196,15 +196,24 @@ def process_new_message(
 
     # AI 응답을 기다리는 동안 DB 트랜잭션을 열어 두지 않는다.
     session.rollback()
-    result = call_ai_for_message(
-        category=category,
-        answer=answer,
-        aliases=aliases,
-        user_input=content,
-        request_id=request_id,
-        user_id=user_id,
-        game_id=game_id,
-    )
+    try:
+        result = call_ai_for_message(
+            category=category,
+            answer=answer,
+            aliases=aliases,
+            user_input=content,
+            request_id=request_id,
+            user_id=user_id,
+            game_id=game_id,
+        )
+    except AppError as error:
+        # AI 오류가 발생한 뒤 게임이 포기됐는지 다시 확인한다.
+        if error.code in ("AI_ERROR", "AI_TIMEOUT"):
+            session.rollback()
+            current_game = get_user_game(session, game_id, user_id)
+            if current_game is not None and current_game.status == "given_up":
+                raise AppError(409, "GAME_ENDED", "이미 끝난 게임입니다.") from error
+        raise
 
     try:
         seq = reserve_game_turn(session, game_id)

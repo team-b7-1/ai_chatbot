@@ -212,6 +212,7 @@ curl http://127.0.0.1:8000/api/health
 | `GEMINI_API_KEY` | `gemini`일 때 | Google Gemini API 키 |
 | `CODYSSEY_OPENAI_API_KEY` | `codyssey`일 때 | Codyssey 게이트웨이 키 |
 | `CODYSSEY_OPENAI_BASE_URL` | 선택 | Codyssey 게이트웨이 주소. 비우면 기본 주소 |
+| `CODYSSEY_ANTHROPIC_API_KEY` | 선택 | Anthropic 방식 클라이언트용 키. 클라이언트는 추가 예정이라 아직 쓰이지 않는다 |
 | `AI_CALL_LOG_DIR` | 선택 | AI 호출 로그 폴더. 비우면 `logs/ai_calls` |
 | `CORS_ALLOW_ORIGINS` | 선택 | API를 부를 수 있는 프론트 주소 (쉼표 구분). 비우면 배포 주소만 |
 | `PASSWORD_HASH_CONCURRENCY` | 선택 | 비밀번호 해시 동시 계산 수. 비우면 4 |

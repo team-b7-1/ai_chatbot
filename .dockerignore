@@ -1,0 +1,8 @@
+# 백엔드 이미지에 필요한 것만 넣는다. .env, DB 파일, 로그는 절대 들어가지 않는다.
+**
+!requirements.txt
+!app/
+!app/**
+app/tests/
+**/__pycache__/
+**/*.pyc

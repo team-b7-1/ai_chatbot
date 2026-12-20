@@ -125,6 +125,47 @@ class MessageReplayApiTests(unittest.TestCase):
         self.assertEqual(response.json()["game"]["answer"], "기린")
         self.assertEqual(response.json()["game"]["used_count"], 1)
 
+    @patch("app.services.messages.answer_turn")
+    def test_previous_messages_are_sent_to_ai(self, answer_turn):
+        """같은 게임의 이전 문답을 AI 함수에 전달한다."""
+        answer_turn.return_value = {
+            "intent": "question", "reply": "YES", "is_correct": False,
+        }
+
+        response = self.client.post(
+            f"/api/games/{self.game_id}/messages",
+            json={"content": "다리가 네 개야?"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            answer_turn.call_args.kwargs["history"],
+            [{"question": "목이 길어?", "answer": "YES"}],
+        )
+        self.assertEqual(answer_turn.call_args.kwargs["user_input"], "다리가 네 개야?")
+
+    @patch("app.services.messages.answer_turn")
+    def test_first_question_sends_empty_history(self, answer_turn):
+        """첫 질문은 빈 이전 문답 목록을 AI에 전달한다."""
+        answer_turn.return_value = {
+            "intent": "question", "reply": "YES", "is_correct": False,
+        }
+        with Session(self.engine) as session:
+            message = session.exec(select(GameMessage)).one()
+            session.delete(message)
+            game = session.get(Game, self.game_id)
+            game.used_count = 0
+            session.add(game)
+            session.commit()
+
+        response = self.client.post(
+            f"/api/games/{self.game_id}/messages",
+            json={"content": "다리가 네 개야?"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(answer_turn.call_args.kwargs["history"], [])
+
     @patch("app.services.messages.call_ai_for_message")
     def test_new_question_is_saved(self, call_ai):
         """새 질문의 문답과 사용 횟수를 함께 저장한다."""
@@ -278,15 +319,22 @@ class MessageReplayApiTests(unittest.TestCase):
     @patch("app.llm.answer_turn.get_llm_client")
     def test_new_question_with_real_mock_ai_function(self, get_client):
         """실제 AI 진입 함수와 모의 제공자를 연결해 질문을 처리한다."""
-        get_client.return_value = MockClient()
+        client = MockClient()
+        get_client.return_value = client
 
         with tempfile.TemporaryDirectory() as log_dir:
             with patch("app.llm.call_log.config.AI_CALL_LOG_DIR", log_dir):
-                response = self.client.post(
-                    f"/api/games/{self.game_id}/messages",
-                    json={"content": "목이 길어?"},
-                    headers={"Idempotency-Key": "mock-ai-key"},
-                )
+                with patch.object(client, "complete", wraps=client.complete) as complete:
+                    response = self.client.post(
+                        f"/api/games/{self.game_id}/messages",
+                        json={"content": "다리가 네 개야?"},
+                        headers={"Idempotency-Key": "mock-ai-key"},
+                    )
+
+        # AI에 전달된 메시지에 이전 문답과 이번 질문이 함께 있는지 확인한다.
+        user_message = complete.call_args.args[1]
+        self.assertIn("1. 목이 길어? → YES", user_message)
+        self.assertIn("<user_input>\n다리가 네 개야?\n</user_input>", user_message)
 
         self.assertEqual(response.status_code, 200)
         self.assertIn(response.json()["message"]["reply"], ("YES", "NO", "UNANSWERABLE"))

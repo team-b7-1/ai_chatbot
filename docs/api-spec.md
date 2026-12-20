@@ -41,6 +41,7 @@
 | HTTP | code | 언제 |
 |---|---|---|
 | 400 | `VALIDATION_ERROR` | 입력 형식이 틀림 (빈 질문, 너무 긴 질문, 이메일 형식, 없는 카테고리 등) |
+| 400 | `INVALID_CURSOR` | 관리자 AI 호출 로그(14번)의 `before`가 잘못됨 (형식이 틀림, 그 위치에 로그가 없음) |
 | 401 | `UNAUTHORIZED` | 토큰이 없거나 만료됨 |
 | 401 | `INVALID_CREDENTIALS` | 로그인 시 이메일·비밀번호가 틀림 |
 | 403 | `FORBIDDEN` | 일반 계정으로 관리자 API 호출 |

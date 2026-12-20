@@ -9,7 +9,7 @@ Codyssey Term Project "웹 기반 AI 챗봇 서비스 개발" (팀 b7-1) 결과�
 | API | https://cm71-api.unbrdn.me (상태 확인: [`/api/health`](https://cm71-api.unbrdn.me/api/health)) |
 | 저장소 | https://github.com/team-b7-1/ai_chatbot |
 
-> 이 문서의 구현 상태는 2026-12-20 `develop` 기준이다. 진행 중인 항목은 PR 번호를 적었다.
+> 이 문서의 구현 상태는 2026-12-20 저녁 `develop` 기준이다.
 
 ## 1. 프로젝트 개요
 
@@ -77,12 +77,15 @@ docs/              명세와 팀 규칙
 | 3 | `GET /api/auth/me` | 필요 | 내 정보 | 배포됨 |
 | 4 | `GET /api/categories` | 필요 | 카테고리 목록 | 배포됨 |
 | 5 | `POST /api/games` | 필요 | 게임 시작 | 배포됨 |
-| 6 | `POST /api/games/{game_id}/messages` | 필요 | 질문·정답 입력 | PR #35 |
-| 7 | `POST /api/games/{game_id}/give-up` | 필요 | 게임 포기 | PR #36 |
-| 8 | `GET /api/games/{game_id}` | 필요 | 게임 상세와 문답 | PR #36 |
-| 9 | `GET /api/games` | 필요 | 내 게임 목록 | PR #37 |
-| 10 | `GET /api/me/stats` | 필요 | 내 전적 | PR #37 |
-| 11~14 | `GET /api/admin/...` | 관리자 | 사용자·게임·AI 호출 로그 조회 | 미구현 |
+| 6 | `POST /api/games/{game_id}/messages` | 필요 | 질문·정답 입력 | 배포됨 |
+| 7 | `POST /api/games/{game_id}/give-up` | 필요 | 게임 포기 | 배포됨 |
+| 8 | `GET /api/games/{game_id}` | 필요 | 게임 상세와 문답 | 배포됨 |
+| 9 | `GET /api/games` | 필요 | 내 게임 목록 | 배포됨 |
+| 10 | `GET /api/me/stats` | 필요 | 내 전적 | 배포됨 |
+| 11 | `GET /api/admin/users` | 관리자 | 사용자 목록 | 배포됨 |
+| 12 | `GET /api/admin/games` | 관리자 | 게임 기록 (사용자·상태로 거르기) | 배포됨 |
+| 13 | `GET /api/admin/games/{game_id}` | 관리자 | 게임 상세와 AI 판단 근거 | 미구현 |
+| 14 | `GET /api/admin/logs` | 관리자 | AI 호출 로그 | 미구현 (로그를 읽는 함수까지 준비됨) |
 | 15 | `GET /api/health` | - | 배포 확인 | 배포됨 |
 
 **예시 1. 로그인**
@@ -230,7 +233,7 @@ curl http://127.0.0.1:8000/api/health
 
 대화 로그(질문·응답)는 `game_messages` 테이블에 쌓인다. 확인하는 방법은 세 가지다.
 
-**1) API로 조회** (PR #36, #37)
+**1) API로 조회**
 
 ```bash
 # 내 게임 목록
@@ -262,17 +265,24 @@ LIMIT 20;
 
 ## 9. 서버 로그
 
-서버 로그는 표준 출력에 JSON 한 줄씩 남는다 (`docker compose logs backend`). 같은 `request_id`로 한 요청의 흐름을 묶어 본다.
+서버 로그는 표준 출력에 JSON 한 줄씩 남는다 (`docker compose logs backend`). 같은 `request_id`로 한 요청의 흐름을 묶어 본다. 질문 한 번이 정상 처리되면 아래 네 줄이 남는다.
 
 ```json
-{"ts": "2026-12-18T22:25:26+09:00", "level": "INFO", "event": "ai_call_start", "request_id": "b1f2...", "user_id": 3, "game_id": 12, "model": "gpt-5.4-mini", "attempt": 1}
-{"ts": "2026-12-18T22:25:28+09:00", "level": "INFO", "event": "ai_call_success", "request_id": "b1f2...", "user_id": 3, "game_id": 12, "model": "gpt-5.4-mini", "attempt": 1, "latency_ms": 2342, "intent": "question", "reply": "YES"}
+{"ts": "2026-12-20T18:38:31+09:00", "level": "INFO", "event": "request_received", "request_id": "03ad...", "user_id": 4, "game_id": 4}
+{"ts": "2026-12-20T18:38:33+09:00", "level": "INFO", "event": "ai_call_start", "request_id": "03ad...", "user_id": 4, "game_id": 4, "model": "gpt-5.4-mini", "attempt": 1}
+{"ts": "2026-12-20T18:38:35+09:00", "level": "INFO", "event": "ai_call_success", "request_id": "03ad...", "user_id": 4, "game_id": 4, "model": "gpt-5.4-mini", "attempt": 1, "latency_ms": 2255, "intent": "question", "reply": "YES"}
+{"ts": "2026-12-20T18:38:35+09:00", "level": "INFO", "event": "db_save_success", "request_id": "03ad...", "user_id": 4, "game_id": 4, "seq": 1}
 ```
 
-| 이벤트 | 상태 |
+| 이벤트 | 남는 때 |
 |---|---|
-| `ai_call_start`, `ai_call_success`, `ai_call_fail` | 구현됨 |
-| `request_received`, `db_save_success`, `db_save_fail` | PR #35에서 추가 예정 |
+| `request_received` | 질문·정답 입력 요청을 받았을 때 |
+| `ai_call_start`, `ai_call_success`, `ai_call_fail` | AI를 부를 때와 그 결과 |
+| `db_save_success` | 문답을 DB에 저장했을 때 |
+| `db_save_fail` | 저장에 실패했을 때 |
+| `db_save_skipped` | 같은 요청이 이미 저장돼 있어 저장을 건너뛰었을 때 |
+
+모든 응답에는 `X-Request-ID` 헤더가 붙고, 에러 응답 본문의 `request_id`와 값이 같다. 화면에서 본 오류를 이 값으로 서버 로그에서 찾는다.
 
 AI 호출 기록은 판단 근거까지 포함해 날짜별 파일(`<AI_CALL_LOG_DIR>/<YYYY-MM-DD>.jsonl`)에도 남는다. 형식은 [`docs/prompt-spec.md`](docs/prompt-spec.md) 8장에 있다.
 
@@ -302,31 +312,37 @@ AI 호출 기록은 판단 근거까지 포함해 날짜별 파일(`<AI_CALL_LOG
 - 프론트를 Cloudflare Pages에 올리는 GitHub Actions (PR #25)
 - 예상 못 한 예외의 500 공통 응답, 비밀번호 해시 동시 실행 제한 (PR #27~#29)
 - 컨테이너 로그 크기 제한, DB 매일 백업, 읽기 전용 DB 보기 도구 (PR #30~#32)
+- README 작성, API 명세와 `.env.example` 갱신 (PR #38)
 
 **김병현**
 
 - 게임 규칙 문서, 정답 단어 200개 (PR #10)
 - 백엔드 기본 구조, 환경 설정과 DB 연결, `users`·`categories`·`words` 모델, seed (PR #19)
 - 회원가입·로그인·내 정보 API, JWT, Argon2 비밀번호 해시, `get_current_user`와 관리자 확인, 공통 에러 응답 (PR #20)
+- 관리자 사용자 목록·게임 기록 API (PR #41)
+- 모든 응답의 `X-Request-ID` 헤더와 에러 본문 `request_id` (PR #43)
 
 **최정윤**
 
 - `games`·`game_messages` 모델 (PR #21)
 - 게임 시작 API, 카테고리 목록 API와 테스트 (PR #23)
 - 질문·정답 입력과 중복 차감 방지 (PR #35), 게임 상세·포기 (PR #36), 게임 목록·전적 (PR #37)
+- 요청·저장 서버 로그, 중복 요청과 저장 실패 로그 구분 (PR #35, #42)
 
 **이아인**
 
 - 프롬프트와 응답 JSON 명세 (PR #15)
 - AI 호출 코드(`answer_turn`), 응답 검증과 재시도, 프롬프트 테스트 스크립트, AI 호출 로그 파일과 서버 로그 (PR #18)
 - Gemini 클라이언트, AI 환경 변수 정리 (PR #12, #17, #24)
-- 관리자 AI 호출 로그의 커서 페이지네이션 설계
+- 관리자 AI 호출 로그의 커서 페이지네이션 설계와 커서 조회 함수 (PR #44)
 
 **이나현**
 
 - 화면 디자인 프로토타입 (PR #9)
 - Flutter 화면 전체: 회원가입·로그인, 카테고리 선택, 게임판, 결과, 기록·전적, 관리자 화면. 팀 API 연동 모드, 프론트 테스트 환경 (PR #22)
 - 관리자 AI 호출 로그 더 보기 (PR #34)
+- 전적 조회 경로 수정, 사용자·관리자 게임 기록 필터 (PR #39)
+- macOS 빌드 워크플로 (PR #40)
 
 ## 12. 팀 문서
 

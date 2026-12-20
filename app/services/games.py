@@ -5,8 +5,49 @@ from app.models import Category
 from app.models.game import Game
 from app.repositories.categories import get_category_by_code
 from app.repositories.games import get_random_word, save_game, get_user_game, mark_game_given_up
+from app.repositories.games import list_user_games, count_user_game_statuses
 from app.repositories.messages import get_game_messages
 from app.repositories.words import get_word_by_id
+
+
+def list_games(session, user_id, status, limit, offset):
+    """본인 게임 목록과 페이지 정보를 구성한다."""
+    total, games = list_user_games(session, user_id, status, limit, offset)
+    items = []
+    for game in games:
+        category = session.get(Category, game.category_id)
+        word = get_word_by_id(session, game.word_id)
+        if category is None or word is None:
+            raise AppError(500, "INTERNAL_ERROR", "서버 데이터에 문제가 있습니다.")
+        items.append({
+            "id": game.id,
+            "category": {"code": category.code, "name": category.name},
+            "status": game.status,
+            "used_count": game.used_count,
+            "max_count": game.max_count,
+            "answer": None if game.status == "in_progress" else word.word,
+            "started_at": game.started_at,
+            "ended_at": game.ended_at,
+        })
+    return {"total": total, "limit": limit, "offset": offset, "items": items}
+
+
+def get_game_stats(session, user_id):
+    """본인 게임의 상태별 횟수와 성공률을 계산한다."""
+    counts = dict(count_user_game_statuses(session, user_id))
+    success = counts.get("success", 0)
+    failed = counts.get("failed", 0)
+    given_up = counts.get("given_up", 0)
+    in_progress = counts.get("in_progress", 0)
+    finished = success + failed + given_up
+    return {
+        "total": sum(counts.values()),
+        "success": success,
+        "failed": failed,
+        "given_up": given_up,
+        "in_progress": in_progress,
+        "success_rate": round(success / finished, 2) if finished else 0,
+    }
 
 
 def give_up_game(session: Session, game_id: int, user_id: int) -> dict:

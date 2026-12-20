@@ -1,6 +1,7 @@
 from uuid import uuid4
+from typing import Literal
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, Query
 from fastapi import Header
 from pydantic import BaseModel, Field, field_validator
 
@@ -14,6 +15,7 @@ from app.db import get_session
 
 from app.services.games import start_game as start_game_service
 from app.services.games import get_game_detail, give_up_game
+from app.services.games import list_games
 from app.services.messages import (
     build_existing_message_response,
     prepare_message_request,
@@ -23,6 +25,20 @@ from app.services.messages import (
 
 # API 명세 4장 : 게임 API의 공통 주소
 router = APIRouter(prefix="/api/games", tags=["게임"])
+
+
+@router.get("")
+def read_games(
+    # 조회할 게임 상태를 선택한다. 생략하면 전체 상태를 조회한다.
+    status: Literal["in_progress", "success", "failed", "given_up"] | None = None,
+    # 한 번에 가져올 게임 수와 건너뛸 게임 수를 정한다.
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """로그인한 사용자의 게임 목록을 조회한다."""
+    return list_games(session, user.id, status, limit, offset)
 
 
 @router.post("/{game_id}/give-up")

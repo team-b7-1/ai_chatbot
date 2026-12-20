@@ -15,11 +15,12 @@ LLM을 부르는 함수에 @log_ai_call을 붙이면 둘 다 자동으로 남는
 import functools
 import json
 import logging
+import re
 import sys
 import threading
 import time
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -78,16 +79,78 @@ def write_ai_call(**values) -> None:
         )
 
 
+class InvalidCursorError(ValueError):
+    """before 커서가 잘못됐다. 관리자 API(14번)가 잡아서 400 INVALID_CURSOR로 바꾼다."""
+
+
+# 커서는 "<파일 날짜>:<줄 번호>". 예: 2026-12-15:57 (CM71-81). 줄 번호는 파일의 첫 줄이 1이다.
+_CURSOR = re.compile(r"([0-9]{4}-[0-9]{2}-[0-9]{2}):([0-9]+)")
+
+
+def _is_day(text: str) -> bool:
+    """달력에 있는 날짜(YYYY-MM-DD)인지."""
+    try:
+        return date.fromisoformat(text).isoformat() == text
+    except ValueError:
+        return False
+
+
+def _parse_cursor(cursor: str) -> tuple[str, int]:
+    """커서를 (파일 날짜, 줄 번호)로 나눈다. 위치로 읽을 수 없으면 InvalidCursorError."""
+    match = _CURSOR.fullmatch(cursor) if isinstance(cursor, str) else None
+    if match is None:
+        raise InvalidCursorError(f"커서 형식이 틀렸습니다: {cursor!r}")
+    day, line_no = match[1], int(match[2])
+    if not _is_day(day):
+        raise InvalidCursorError(f"커서의 날짜가 달력에 없습니다: {cursor!r}")
+    if line_no < 1:
+        raise InvalidCursorError(f"커서의 줄 번호는 1 이상이어야 합니다: {cursor!r}")
+    return day, line_no
+
+
+def _format_cursor(day: str, line_no: int) -> str:
+    return f"{day}:{line_no}"
+
+
+def _log_files() -> list[Path]:
+    """날짜별 로그 파일을 최신 날짜부터 돌려준다. 이름이 날짜가 아닌 파일은 뺀다."""
+    files = [path for path in log_dir().glob("*.jsonl") if _is_day(path.stem)]
+    return sorted(files, key=lambda path: path.stem, reverse=True)
+
+
+def _read_lines(path: Path) -> list[str]:
+    """파일을 줄 단위로 읽는다. lines[0]이 1번째 줄이다."""
+    # splitlines()는 JSON 글자 안에 들어갈 수 있는 다른 줄바꿈 문자(U+2028 등)에서도 잘라서 줄 번호가 밀린다.
+    # 그래서 줄바꿈 "\n"으로만 자른다.
+    lines = path.read_text(encoding="utf-8").split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()  # 마지막 줄 끝의 "\n" 뒤에 생기는 빈 조각
+    return lines
+
+
 def read_ai_calls(
     user_id: int | None = None,
     game_id: int | None = None,
     request_id: str | None = None,
     status: str | None = None,
-) -> list[dict]:
-    """조건에 맞는 AI 호출 기록을 오래된 것부터 돌려준다. 조건을 주지 않으면 전부 돌려준다.
+    limit: int | None = 100,
+    before: str | None = None,
+) -> dict:
+    """조건에 맞는 AI 호출 기록을 최신 것부터 limit개까지 돌려준다.
 
-    관리자 API(docs/api-spec.md 13·14번)가 쓴다.
+    관리자 API(docs/api-spec.md 13·14번)가 쓴다. 쓰는 방법은 docs/prompt-spec.md 8장.
+
+    - limit: 한 번에 돌려줄 개수. None이면 제한 없이 전부 (13번용).
+    - before: 이전 응답의 next_cursor. 그 위치보다 오래된 기록부터 돌려준다. None이면 가장 최신부터.
+
+    돌려주는 값: {"items": [...], "next_cursor": "2026-12-15:57" 또는 None}
+    - next_cursor는 items의 마지막 기록 위치다. 더 오래된 기록이 없으면 None.
+
+    before가 잘못됐으면 InvalidCursorError (형식이 틀림, 달력에 없는 날짜, 줄 번호가 0 이하, 그 위치에 줄이 없음).
     """
+    if limit is not None and limit < 1:
+        raise ValueError(f"limit은 1 이상이어야 합니다: {limit}")
+
     # 값을 준 조건만 남긴다. 예: {"game_id": 12, "status": "success"}
     wanted = {
         key: value
@@ -95,19 +158,37 @@ def read_ai_calls(
         if value is not None
     }
 
-    records: list[dict] = []
-    # 파일 이름이 날짜라서 이름순으로 읽으면 시간순이 된다.
-    for path in sorted(log_dir().glob("*.jsonl")):
-        for line in path.read_text(encoding="utf-8").splitlines():
+    files = _log_files()
+    cursor_day, cursor_line = None, 0
+    if before is not None:
+        cursor_day, cursor_line = _parse_cursor(before)
+        cursor_file = next((path for path in files if path.stem == cursor_day), None)
+        if cursor_file is None or cursor_line > len(_read_lines(cursor_file)):
+            raise InvalidCursorError(f"커서가 가리키는 로그가 없습니다: {before!r}")
+        files = [path for path in files if path.stem <= cursor_day]  # 커서보다 최신 날짜 파일은 볼 필요가 없다
+
+    items: list[dict] = []
+    last_cursor = None  # items의 마지막 기록 위치
+    for path in files:
+        lines = _read_lines(path)
+        # 파일의 마지막 줄부터 거꾸로 읽는다. 커서가 있는 파일은 커서 바로 앞줄부터.
+        newest = cursor_line - 1 if path.stem == cursor_day else len(lines)
+        for line_no in range(newest, 0, -1):
+            line = lines[line_no - 1]
             if not line.strip():
                 continue
             try:
                 record = json.loads(line)
             except json.JSONDecodeError:
                 continue  # 깨진 줄 하나 때문에 전체 조회가 실패하지 않게 건너뛴다
-            if all(record.get(key) == value for key, value in wanted.items()):
-                records.append(record)
-    return records
+            if not isinstance(record, dict) or any(record.get(key) != value for key, value in wanted.items()):
+                continue
+            if limit is not None and len(items) == limit:
+                # limit개를 채운 뒤에 하나가 더 있다 = 다음 페이지가 있다
+                return {"items": items, "next_cursor": last_cursor}
+            items.append(record)
+            last_cursor = _format_cursor(path.stem, line_no)
+    return {"items": items, "next_cursor": None}
 
 
 # ---------------------------------------------------------------------------

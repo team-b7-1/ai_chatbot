@@ -60,7 +60,7 @@ class GiveUpDuringAiTests(unittest.TestCase):
                             finally:
                                 release.set()
                             question = future.result(timeout=10)
-                        logs = read_ai_calls(game_id=게임번호)
+                        logs = read_ai_calls(game_id=게임번호)["items"]
 
                 self.assertEqual(question.status_code, 409)
                 self.assertEqual(question.json()["code"], "GAME_ENDED")

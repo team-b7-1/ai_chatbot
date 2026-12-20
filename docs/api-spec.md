@@ -400,12 +400,14 @@ GET /api/admin/logs?user_id=1&limit=100&before=2026-12-15:57
       "intent": "question",
       "reply": "YES",
       "confidence": 0.92,
-      "reason": "기린은 다리가 4개인 포유류"
+      "reason": "기린은 다리가 4개인 포유류",
+      "detail": null
     }
   ]
 }
 ```
 
+- `reason`은 성공한 호출의 판단 근거, `detail`은 실패한 호출의 사유다 (예: `"confidence가 0~1의 숫자가 아니다"`). 성공하면 `detail`이 `null`, 실패하면 `intent`·`reply`·`confidence`·`reason`이 `null`이다. `detail`이 생기기 전(12/20 이전)에 쌓인 로그는 실패한 호출도 `detail`이 `null`이다.
 - 커서는 `<파일 날짜>:<줄 번호>`다. `created_at`이 초 단위라 시각만으로는 위치를 하나로 정할 수 없고, 파일은 끝에 붙이기만 해서 줄 번호가 바뀌지 않는다.
 - `next_cursor`는 `items`의 마지막 로그 위치다. 더 오래된 로그가 없으면 `null`이다. 프론트는 `null`이 아니면 "더 보기"를 보여 준다.
 - 커서 방식을 고른 이유: 로그는 조회하는 동안에도 계속 쌓여서, `offset` 방식이면 목록이 뒤로 밀려 다음 페이지에 같은 로그가 다시 나온다.

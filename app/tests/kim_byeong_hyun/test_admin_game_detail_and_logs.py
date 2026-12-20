@@ -20,7 +20,7 @@ from app.routers.admin import router
 
 
 def log_line(created_at, request_id, user_id, game_id, status="success", reason=None, attempt=1):
-    """AI 호출 로그 한 줄 (app/llm/call_log.py의 13개 항목)"""
+    """AI 호출 로그 한 줄 (app/llm/call_log.py의 14개 항목)"""
     ok = status == "success"
     return json.dumps({
         "created_at": created_at, "request_id": request_id, "user_id": user_id, "game_id": game_id,
@@ -28,6 +28,7 @@ def log_line(created_at, request_id, user_id, game_id, status="success", reason=
         "error_code": None if ok else "AI_TIMEOUT",
         "intent": "question" if ok else None, "reply": "YES" if ok else None,
         "confidence": 0.9 if ok else None, "reason": reason,
+        "detail": None if ok else "LLM 응답 시간 초과 (10초)",
     }, ensure_ascii=False)
 
 
@@ -125,7 +126,7 @@ class AdminGameDetailAndLogsTests(unittest.TestCase):
         data = self.client.get("/api/admin/logs").json()
         self.assertEqual((data["limit"], data["next_cursor"]), (100, None))
         self.assertEqual([log["request_id"] for log in data["items"]], ["req-2", "req-2", "req-1", "old-2", "old-1"])
-        self.assertEqual(len(data["items"][0]), 13)
+        self.assertEqual(len(data["items"][0]), 14)
         self.assertEqual(data["items"][0]["created_at"], "2026-12-20T09:02:10+09:00")
 
     def test_logs_cursor_pages_without_duplicates(self):
@@ -141,6 +142,26 @@ class AdminGameDetailAndLogsTests(unittest.TestCase):
     def test_logs_filters(self):
         data = self.client.get(f"/api/admin/logs?game_id={self.game_id}&status=timeout").json()
         self.assertEqual([(log["request_id"], log["error_code"]) for log in data["items"]], [("req-2", "AI_TIMEOUT")])
+
+    def test_logs_show_detail_only_for_failed_calls(self):
+        """실패한 호출에는 사유(detail)가 있고, 성공한 호출에는 없다 (CM71-102)."""
+        data = self.client.get(f"/api/admin/logs?game_id={self.game_id}").json()
+        details = {(log["request_id"], log["status"]): log["detail"] for log in data["items"]}
+        self.assertEqual(details[("req-2", "timeout")], "LLM 응답 시간 초과 (10초)")
+        self.assertIsNone(details[("req-2", "success")])
+
+    def test_logs_without_detail_field_return_null(self):
+        """detail 항목이 생기기 전에 쌓인 로그도 그대로 읽힌다."""
+        old_line = json.dumps({"created_at": "2026-12-19T09:00:00+09:00", "request_id": "legacy", "user_id": 1, "game_id": 1,
+                               "model": "m", "attempt": 1, "status": "error", "latency_ms": 5, "error_code": "AI_ERROR",
+                               "intent": None, "reply": None, "confidence": None, "reason": None})
+        with open(Path(config.AI_CALL_LOG_DIR) / "2026-12-19.jsonl", "a", encoding="utf-8") as f:
+            f.write(old_line + "\n")
+        data = self.client.get("/api/admin/logs?status=error").json()
+        legacy = [log for log in data["items"] if log["request_id"] == "legacy"]
+        self.assertEqual(len(legacy), 1)
+        self.assertIsNone(legacy[0]["detail"])
+        self.assertEqual(len(legacy[0]), 14)
 
     def test_logs_bad_cursor_is_400_invalid_cursor(self):
         for before in ("abc", "2026-12-14:5", "2026-12-20:999", "2026-13-01:1"):

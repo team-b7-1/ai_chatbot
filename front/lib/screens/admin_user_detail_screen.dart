@@ -80,7 +80,16 @@ extension _AdminUserDetailScreen on _GameAppState {
                   '${log['status']} · ${log['latency_ms']} ms  ${log['error_code'] ?? ''}',
                 ),
                 subtitle: Text(
-                  '${dateLabel(log['created_at'])}\n게임 ${log['game_id']}\n요청 ${log['request_id']}',
+                  [
+                    dateLabel(log['created_at']),
+                    '게임 ${log['game_id']}',
+                    '요청 ${log['request_id']}',
+                    // 성공한 호출: AI의 판단과 근거. 실패한 호출: 실패 사유.
+                    if (log['reply'] != null)
+                      '판단 ${log['intent']} · ${log['reply']}',
+                    if (log['reason'] != null) '근거 ${log['reason']}',
+                    if (log['detail'] != null) '사유 ${log['detail']}',
+                  ].join('\n'),
                 ),
               ),
             ),

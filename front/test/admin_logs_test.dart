@@ -93,6 +93,7 @@ void main() {
     Future<void> tap(String label) async {
       final target = find.textContaining(label);
       await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
       await tester.tap(target);
       await tester.pumpAndSettle();
     }

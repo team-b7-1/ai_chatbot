@@ -15,7 +15,7 @@ class AppError(Exception):
 
 
 def error_body(request: Request, code: str, message: str) -> dict:
-    # request_id는 다음 작업(미들웨어)에서 채운다. 그 전까지는 null
+        # request_id는 app/request_id.py 미들웨어가 요청마다 넣어 둔 값
     return {"code": code, "message": message, "request_id": getattr(request.state, "request_id", None)}
 
 

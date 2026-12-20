@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'platform_native.dart' if (dart.library.html) 'platform_web.dart' as platform;
 
 typedef Json = Map<String, dynamic>;
+typedef LogPosition = ({String? before, int? offset});
+typedef LogPage = ({List<Json> items, LogPosition? next});
 
 class ApiError implements Exception {
   const ApiError(this.status, this.message, {this.code, this.requestId});
@@ -157,6 +159,31 @@ class GameApi {
       ...game(gameData),
       'questions': [for (final seq in order) turns[seq]!]
     };
+  }
+
+  Future<LogPage> adminLogs(String userId, {LogPosition? position}) async {
+    final path = Uri(path: '/admin/logs', queryParameters: {
+      'user_id': userId,
+      if (team) 'limit': '100',
+      if (position?.before case final cursor?) 'before': cursor,
+      if (position?.offset case final offset?) 'offset': offset.toString(),
+    });
+    final data = await request(path.toString());
+    final items = rows(data, team ? 'items' : 'logs');
+    LogPosition? next;
+    if (data.containsKey('next_cursor')) {
+      final cursor = data['next_cursor'];
+      if (cursor is String && cursor.isNotEmpty) {
+        next = (before: cursor, offset: null);
+      }
+    } else if (data['total'] case final int total) {
+      // The existing test server returns a total instead of a cursor.
+      final offset = (position?.offset ?? 0) + items.length;
+      if (items.isNotEmpty && offset < total) {
+        next = (before: null, offset: offset);
+      }
+    }
+    return (items: items, next: next);
   }
 
   Future<List<Json>> listing(String path, String localKey,

@@ -1,6 +1,6 @@
 from sqlmodel import Session, select
-from sqlalchemy import func
-from app.models import Word
+from sqlalchemy import func, update
+from app.models import Game, Word
 
 def save_game(session, game):
     """전달받은 게임을 DB에 저장할 수 있도록 세션에 추가한다."""
@@ -17,3 +17,28 @@ def get_random_word(session: Session, category_id: int) -> Word | None:
         .order_by(func.random())
     )
     return session.exec(statement).first()
+
+# API 명세 4장 6번 : 로그인한 사용자의 게임 조회
+def get_user_game(session: Session, game_id: int, user_id: int) -> Game | None:
+    """게임 번호와 사용자 번호가 모두 일치하는 게임을 찾는다."""
+    statement = select(Game).where(
+        Game.id == game_id,
+        Game.user_id == user_id,
+    )
+    return session.exec(statement).first()
+
+
+# API 명세 7장: 질문 횟수 조건부 갱신
+def reserve_game_turn(session: Session, game_id: int) -> int | None:
+    """진행 중이고 횟수가 남은 게임의 사용 횟수를 1 증가시킨다."""
+    statement = (
+        update(Game)
+        .where(
+            Game.id == game_id,
+            Game.status == "in_progress",
+            Game.used_count < Game.max_count,
+        )
+        .values(used_count=Game.used_count + 1)
+        .returning(Game.used_count)
+    )
+    return session.exec(statement).scalar_one_or_none()

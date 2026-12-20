@@ -6,6 +6,7 @@ LLM을 부를 때마다 로그를 남긴다. 로그 코드는 여기 없고 @log
 """
 
 import json
+import re
 import time
 
 from app.llm.call_log import CallInfo, log_ai_call
@@ -19,6 +20,8 @@ MAX_ATTEMPTS = 2        # 형식 오류일 때만 1회 재시도
 _UNANSWERABLE_TYPES = {"RULE_VIOLATION", "OFF_TOPIC", "SUBJECTIVE", "NOT_YES_NO"}
 _TYPES = {"QUESTION", "GUESS"} | _UNANSWERABLE_TYPES
 _REPLIES = {"YES", "NO", "UNANSWERABLE"}
+# 숫자로 읽을 수 있는 글자. 예: "0.95", "1", ".5"
+_NUMBER_TEXT = re.compile(r"[0-9]+(\.[0-9]+)?|\.[0-9]+")
 
 
 def answer_turn(
@@ -83,13 +86,28 @@ def _parse(text: str) -> dict:
         raise AIFormatError("reply가 정해진 값이 아니다")
     if not isinstance(data["is_correct"], bool):
         raise AIFormatError("is_correct가 true/false가 아니다")
-    confidence = data["confidence"]
-    # bool은 int의 하위 타입이라 따로 걸러낸다.
-    if isinstance(confidence, bool) or not isinstance(confidence, (int, float)) or not 0 <= confidence <= 1:
+    confidence = _to_number(data["confidence"])
+    if confidence is None or not 0 <= confidence <= 1:
         raise AIFormatError("confidence가 0~1의 숫자가 아니다")
+    data["confidence"] = confidence
     if not isinstance(data["reason"], str) or not data["reason"].strip():
         raise AIFormatError("reason이 비어 있거나 문자열이 아니다")
     return data
+
+
+def _to_number(value) -> float | None:
+    """confidence 값을 숫자로 바꾼다. 숫자로 볼 수 없으면 None.
+
+    LLM이 가끔 숫자를 글자로 보낸다 ("confidence": "0.95"). 답 내용은 정상이므로 숫자로 읽어서 받는다.
+    """
+    # bool은 int의 하위 타입이라 따로 걸러낸다.
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str) and _NUMBER_TEXT.fullmatch(value.strip()):
+        return float(value.strip())
+    return None
 
 
 def _to_contract(data: dict, model: str, latency_ms: int) -> dict:

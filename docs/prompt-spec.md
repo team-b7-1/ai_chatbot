@@ -214,12 +214,13 @@ AI를 부를 때마다 JSON 로그 파일에 1줄 남긴다 (12/12 회의 결정
 ### 한 줄의 필드
 
 ```json
-{"created_at": "2026-12-14T19:28:23+09:00", "request_id": "b1f2...", "user_id": 1, "game_id": 12, "model": "모델 이름", "attempt": 1, "status": "success", "latency_ms": 840, "error_code": null, "intent": "question", "reply": "YES", "confidence": 0.92, "reason": "기린은 다리가 4개인 포유류"}
+{"created_at": "2026-12-14T19:28:23+09:00", "request_id": "b1f2...", "user_id": 1, "game_id": 12, "model": "모델 이름", "attempt": 1, "status": "success", "latency_ms": 840, "error_code": null, "intent": "question", "reply": "YES", "confidence": 0.92, "reason": "기린은 다리가 4개인 포유류", "detail": null}
 ```
 
 - `intent`, `reply`, `confidence`, `reason`은 성공한 줄에만 값이 있다. 실패한 줄에서는 `null`이다.
+- `detail`은 실패한 줄에만 값이 있다. 왜 실패했는지를 적는다 (예: `"confidence가 0~1의 숫자가 아니다"`, `"LLM 응답 시간 초과 (10초)"`). 서버 로그 `ai_call_fail`의 `detail`과 같은 값이다. 이 필드가 생기기 전(CM71-102 이전)의 줄에는 없다.
 - `attempt`는 같은 `request_id` 안에서 몇 번째 호출인지다.
-- [API 명세 14번](api-spec.md#14-get-apiadminlogs) 응답의 `items` 한 개와 같은 13개다.
+- [API 명세 14번](api-spec.md#14-get-apiadminlogs) 응답의 `items` 한 개와 같은 14개다.
 - 사용자 입력은 넣지 않는다. `game_messages`에 저장되므로 `request_id`로 찾는다. 예외로 끝난 호출의 입력은 남지 않는다.
 
 ### 읽는 방법
@@ -234,7 +235,7 @@ read_ai_calls(user_id=None, game_id=None, request_id=None, status=None, limit=10
 ```
 
 - `user_id`, `game_id`, `request_id`, `status`: 준 조건에 모두 맞는 줄만 돌려준다. 조건을 주지 않으면 전부가 대상이다.
-- `items`는 **최신 것부터**다. 한 개의 모양은 위 "한 줄의 필드" 13개 그대로다.
+- `items`는 **최신 것부터**다. 한 개의 모양은 위 "한 줄의 필드" 14개 그대로다.
 - `limit`: 한 번에 돌려줄 개수. `None`이면 제한 없이 전부 돌려준다.
 - `before`: 이전 결과의 `next_cursor`. 그 위치보다 오래된 줄부터 돌려준다. `None`이면 가장 최신부터.
 - `next_cursor`: `items`의 마지막 줄 위치. 더 오래된 줄이 없으면 `None`.

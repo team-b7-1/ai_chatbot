@@ -1,6 +1,6 @@
 # API 명세
 
-> Jira: CM71-22 · 작성: 신윤식 · 상태: 초안 (PR #13 리뷰 반영)
+> Jira: CM71-22 · 작성: 신윤식 · 수정일: 2026-12-20 · 상태: 12/17 회의 반영
 > 관련: 게임 규칙 [`docs/game-rules.md`](game-rules.md) (CM71-40), 화면 프로토타입 (CM71-42)
 
 이 문서는 프론트(Flutter), 백엔드, AI 파트가 **무엇을 주고받는지**만 정한다. 주소, 요청·응답, 에러 코드, AI 함수 계약, 테이블.
@@ -19,7 +19,7 @@
 
 ### 목록 API 페이지네이션
 
-목록을 돌려주는 API(9, 11, 12, 14번)는 모두 같은 방식이다.
+목록을 돌려주는 API(9, 11, 12번)는 모두 같은 방식이다. AI 호출 로그(14번)만 커서 방식을 쓴다 (14번 참고).
 
 - 쿼리: `limit` (기본 20, 최대 100), `offset` (기본 0)
 - 응답:
@@ -358,7 +358,7 @@ Idempotency-Key: 3f6c2a9e-8b1d-4c3e-9f7a-2d5e1b0c4a88
 
 ### 13. `GET /api/admin/games/{game_id}`
 
-응답은 8번과 같고 `user`가 붙는다. 메시지마다 AI 판단 근거를 붙인다. 판단 근거는 AI 호출 로그 파일에서 읽는다. 읽는 방법은 12/15 회의에서 이아인 발표 후 확정.
+응답은 8번과 같고 `user`가 붙는다. 메시지마다 AI 판단 근거를 붙인다. 판단 근거는 AI 호출 로그 파일에서 같은 `request_id`로 찾는다 (`read_ai_calls`).
 
 ```json
 { "seq": 1, "content": "포유류야?", "kind": "question", "reply": "YES", "reason": "기린은 포유류", "created_at": "..." }
@@ -366,33 +366,49 @@ Idempotency-Key: 3f6c2a9e-8b1d-4c3e-9f7a-2d5e1b0c4a88
 
 ### 14. `GET /api/admin/logs`
 
-쿼리: `user_id`, `game_id`, `status`, `limit`, `offset` (모두 선택)
+AI 호출 로그를 **최신순**으로 준다. 데이터는 AI 호출 로그 파일(`<AI_CALL_LOG_DIR>/<YYYY-MM-DD>.jsonl`)에서 읽는다.
+페이지네이션은 커서 방식이다 (CM71-81에서 확정, 12/17 회의). 다른 목록 API의 `offset`·`total`은 쓰지 않는다.
 
-데이터는 AI 호출 로그 파일에서 읽는다. 읽는 방법은 12/15 회의에서 이아인 발표 후 확정.
+| 쿼리 | 설명 |
+|---|---|
+| `user_id`, `game_id`, `status` | 선택. 조건에 맞는 로그만 |
+| `limit` | 선택. 기본 100, 최대 100 |
+| `before` | 선택. 이전 응답의 `next_cursor`. 없으면 최신부터 |
+
+```
+GET /api/admin/logs?user_id=1&limit=100
+GET /api/admin/logs?user_id=1&limit=100&before=2026-12-15:57
+```
 
 ```json
 // 200
 {
-  "total": 120,
-  "limit": 20,
-  "offset": 0,
+  "limit": 100,
+  "next_cursor": "2026-12-15:57",
   "items": [
     {
+      "created_at": "2026-12-15T19:28:23+09:00",
       "request_id": "b1f2...",
       "user_id": 1,
       "game_id": 12,
       "model": "모델 이름",
+      "attempt": 1,
       "status": "success",
       "latency_ms": 840,
       "error_code": null,
       "intent": "question",
+      "reply": "YES",
       "confidence": 0.92,
-      "reason": "기린은 다리가 4개인 포유류",
-      "created_at": "..."
+      "reason": "기린은 다리가 4개인 포유류"
     }
   ]
 }
 ```
+
+- 커서는 `<파일 날짜>:<줄 번호>`다. `created_at`이 초 단위라 시각만으로는 위치를 하나로 정할 수 없고, 파일은 끝에 붙이기만 해서 줄 번호가 바뀌지 않는다.
+- `next_cursor`는 `items`의 마지막 로그 위치다. 더 오래된 로그가 없으면 `null`이다. 프론트는 `null`이 아니면 "더 보기"를 보여 준다.
+- 커서 방식을 고른 이유: 로그는 조회하는 동안에도 계속 쌓여서, `offset` 방식이면 목록이 뒤로 밀려 다음 페이지에 같은 로그가 다시 나온다.
+- `total`을 주지 않는 이유: 전체 개수를 세려면 요청마다 로그 파일을 전부 읽어야 한다.
 
 ## 6. AI 파트 내부 함수 계약
 
@@ -471,11 +487,11 @@ WHERE id = :game_id AND status = 'in_progress' AND used_count < max_count
 
 ### 초기 데이터 넣기 (seed)
 
-- `python -m app.seed`로 실행한다. **서버 시작과 분리**해서, DB를 처음 준비할 때 한 번 돌린다.
+- 서버가 켜질 때 자동으로 실행된다 (`app/main.py`). 따로 돌릴 때는 `python -m app.seed`.
 - `app/data/words.json`을 읽어 `categories`, `words`에 넣는다. 이미 있는 카테고리(`code`)와 단어(`category_id`, `word`)는 건너뛴다. 여러 번 돌려도 중복되지 않는다.
 - `.env`의 `ADMIN_EMAIL`, `ADMIN_PASSWORD`로 관리자 계정 1개를 만든다. 이미 있으면 건너뛴다.
-- 단어를 고치거나 늘릴 때는 `words.json`을 수정해 PR로 올리고, merge 후 seed를 다시 돌린다. 관리자 화면에서 단어를 고치는 기능은 없다.
-- 카테고리 `code`(영문)와 `description`은 seed 스크립트에 둔다 (`words.json`은 한글 카테고리 이름이 키라서).
+- 단어를 고치거나 늘릴 때는 `words.json`을 수정해 PR로 올린다. merge 후 서버를 다시 켜면 seed가 반영한다. 관리자 화면에서 단어를 고치는 기능은 없다.
+- `words.json`의 키는 카테고리 `code`(`animal`, `food`)다. 카테고리의 한글 이름과 `description`은 seed 스크립트(`app/seed.py`)에 둔다.
 
 ### 서버 로그 이벤트 (REQ-08)
 

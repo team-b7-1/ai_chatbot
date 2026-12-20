@@ -198,25 +198,33 @@ def start(body: Start, user=Depends(current_user)):
         return detail(db, owned_game(db, game_id, user))
 
 
-def user_games(db, user_id):
-    return [summary(row) for row in db.execute(
-        "SELECT * FROM games WHERE user_id = ? ORDER BY started_at DESC, game_id", (user_id,)
-    )]
+def user_games(db, user_id, status=None):
+    query = "SELECT * FROM games WHERE user_id = ?"
+    params = [user_id]
+    if status is not None:
+        states = {"success": "success", "failed": "failure", "given_up": "give_up", "in_progress": "active"}
+        if status not in states:
+            fail(400, "VALIDATION_ERROR", "올바르지 않은 게임 상태입니다.")
+        query += " AND status = ?"
+        params.append(states[status])
+    return [summary(row) for row in db.execute(query + " ORDER BY started_at DESC, game_id", params)]
 
 
 @router.get("/games")
-def games(user=Depends(current_user)):
+def games(user=Depends(current_user), status: str | None = None):
     with database() as db:
-        return {"games": user_games(db, user["user_id"])}
+        return {"games": user_games(db, user["user_id"], status)}
 
 
-@router.get("/games/stats")
+@router.get("/games/stats", include_in_schema=False)
+@router.get("/me/stats")
 def stats(user=Depends(current_user)):
     with database() as db:
         result = dict.fromkeys(("success", "failure", "give_up"), 0)
-        for row in db.execute("SELECT status, count(*) AS total FROM games WHERE user_id = ? AND status != 'active' GROUP BY status",
+        for row in db.execute("SELECT status, count(*) AS total FROM games WHERE user_id = ? GROUP BY status",
                               (user["user_id"],)):
             result[row["status"]] = row["total"]
+        result["in_progress"] = result.pop("active", 0)
         return {"total": sum(result.values()), **result}
 
 

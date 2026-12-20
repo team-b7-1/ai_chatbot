@@ -3,7 +3,8 @@ part of '../app.dart';
 extension _AdminDetailActions on _GameAppState {
   Future<void> records(Json member) => run(() => loadRecords(member));
 
-  Future<void> loadRecords(Json member) async {
+  Future<void> loadRecords(Json member,
+      {HistoryFilter filter = HistoryFilter.all}) async {
     final id = memberId(member);
     final data = await Future.wait<Object>([
       api.listing(
@@ -13,6 +14,12 @@ extension _AdminDetailActions on _GameAppState {
     ]);
     selectedUser = member;
     games = (data[0] as List<Json>).map(api.game).toList();
+    historyFilter = filter;
+    // /me/stats belongs to the signed-in admin, not the selected user.
+    stats = {
+      for (final item in HistoryFilter.values)
+        item.key: games.where(item.matches).length,
+    };
     final page = data[1] as LogPage;
     logs = page.items;
     nextLogPosition = page.next;

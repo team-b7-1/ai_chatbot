@@ -7,12 +7,13 @@ from sqlmodel import Session
 
 from app.db import get_session
 from app.deps import get_current_admin
-from app.services.admin import list_games, list_users
+from app.services.admin import get_game_detail, list_ai_logs, list_games, list_users
 
 # API 명세 5장 : 관리자 API. 모든 API가 관리자만 쓸 수 있다 (로그인 안 하면 401, 일반 계정이면 403).
 router = APIRouter(prefix="/api/admin", tags=["관리자"], dependencies=[Depends(get_current_admin)])
 
 GameStatus = Literal["in_progress", "success", "failed", "given_up"]  # API 명세 4장 게임 상태 값
+AiCallStatus = Literal["success", "timeout", "error"]  # AI 호출 로그의 status 값
 
 
 def to_utc(value: datetime | None) -> datetime | None:
@@ -78,6 +79,61 @@ class AdminGamePageResponse(BaseModel):
     items: list[AdminGameItem]
 
 
+class AdminMessageItem(BaseModel):
+    seq: int
+    content: str
+    kind: str
+    reply: str
+    reason: str | None  # AI 판단 근거. 로그에서 못 찾으면 null
+    created_at: datetime
+
+    @field_serializer("created_at")
+    def serialize_time(self, value: datetime) -> datetime:
+        return to_utc(value)
+
+
+class AdminGameDetailResponse(BaseModel):
+    id: int
+    category: CategoryInfo
+    status: str
+    used_count: int
+    max_count: int
+    remaining_count: int
+    answer: str  # 관리자는 진행 중인 게임의 정답도 본다 (API 명세 5장)
+    started_at: datetime
+    ended_at: datetime | None
+    user: UserInfo
+    messages: list[AdminMessageItem]
+
+    @field_serializer("started_at", "ended_at")
+    def serialize_time(self, value: datetime | None) -> datetime | None:
+        return to_utc(value)
+
+
+class AdminAiLogItem(BaseModel):
+    """AI 호출 로그 한 줄. 로그 파일의 13개 항목 그대로 (API 명세 5장 14번)."""
+
+    created_at: str | None  # 로그에 적힌 한국 시각 그대로 (예: 2026-12-15T19:28:23+09:00)
+    request_id: str | None
+    user_id: int | None
+    game_id: int | None
+    model: str | None
+    attempt: int | None
+    status: str | None
+    latency_ms: int | None
+    error_code: str | None
+    intent: str | None
+    reply: str | None
+    confidence: float | None
+    reason: str | None
+
+
+class AdminAiLogPageResponse(BaseModel):
+    limit: int
+    next_cursor: str | None  # 더 오래된 로그가 없으면 null
+    items: list[AdminAiLogItem]
+
+
 # ---------- API ----------
 
 @router.get("/users", response_model=AdminUserPageResponse)
@@ -127,3 +183,46 @@ def read_games(
         for game, category, word, user in rows
     ]
     return AdminGamePageResponse(total=total, limit=limit, offset=offset, items=items)
+
+
+@router.get("/games/{game_id}", response_model=AdminGameDetailResponse)
+def read_game_detail(game_id: int, session: Session = Depends(get_session)):
+    """13. 게임 대화 내용. 문답마다 AI 판단 근거(reason)가 붙는다."""
+    game, category, word, user, messages = get_game_detail(session, game_id)
+    return AdminGameDetailResponse(
+        id=game.id,
+        category=CategoryInfo(code=category.code, name=category.name),
+        status=game.status,
+        used_count=game.used_count,
+        max_count=game.max_count,
+        remaining_count=game.max_count - game.used_count,
+        answer=word.word,
+        started_at=game.started_at,
+        ended_at=game.ended_at,
+        user=UserInfo(id=user.id, nickname=user.nickname),
+        messages=[
+            AdminMessageItem(
+                seq=message.seq,
+                content=message.content,
+                kind=message.kind,
+                reply=message.reply,
+                reason=reason,
+                created_at=message.created_at,
+            )
+            for message, reason in messages
+        ],
+    )
+
+
+@router.get("/logs", response_model=AdminAiLogPageResponse)
+def read_ai_logs(
+    user_id: int | None = Query(None),
+    game_id: int | None = Query(None),
+    status: AiCallStatus | None = Query(None),
+    limit: int = Query(100, ge=1, le=100),
+    before: str | None = Query(None),
+):
+    """14. AI 호출 로그 (최신순, 커서 방식). 더 보려면 응답의 next_cursor를 before로 보낸다."""
+    page = list_ai_logs(user_id, game_id, status, limit, before)
+    items = [AdminAiLogItem(**{field: log.get(field) for field in AdminAiLogItem.model_fields}) for log in page["items"]]
+    return AdminAiLogPageResponse(limit=limit, next_cursor=page["next_cursor"], items=items)

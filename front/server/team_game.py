@@ -3,7 +3,7 @@ from pydantic import BaseModel, Field, field_validator
 import json
 import logging
 from time import monotonic
-from typing import Optional
+from typing import Literal, Optional
 
 from .team_store import LIMIT, database, current_user, admin, now, fail
 from .team_ai import answer_turn, AIError, AITimeoutError
@@ -258,7 +258,12 @@ def get_game(game_id: int, user: dict = Depends(current_user)):
 
 
 @router.get('/games')
-def list_games(user: dict = Depends(current_user), status: Optional[str] = Query(None), limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0)):
+def list_games(
+    user: dict = Depends(current_user),
+    status: Literal["success", "failed", "given_up", "in_progress"] | None = None,
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+):
     with database(write=False) as db:
         cursor = db.cursor()
 
@@ -272,14 +277,14 @@ def list_games(user: dict = Depends(current_user), status: Optional[str] = Query
         total = cursor.fetchone()['cnt']
 
         cursor.execute(f'''
-            SELECT g.id, g.status, g.used_count, g.started_at, g.ended_at,
+            SELECT g.id, g.status, g.used_count, g.max_count, g.started_at, g.ended_at,
                    c.code AS category_code, c.name AS category_name,
                    w.word
             FROM games g
             JOIN categories c ON g.category_id = c.id
             JOIN words w ON g.word_id = w.id
             {where}
-            ORDER BY g.started_at DESC
+            ORDER BY g.started_at DESC, g.id DESC
             LIMIT ? OFFSET ?
         ''', params + [limit, offset])
 
@@ -290,17 +295,18 @@ def list_games(user: dict = Depends(current_user), status: Optional[str] = Query
                 'category': {'code': row['category_code'], 'name': row['category_name']},
                 'status': row['status'],
                 'used_count': row['used_count'],
-                'max_count': 20,
+                'max_count': row['max_count'],
                 'answer': row['word'] if row['status'] != 'in_progress' else None,
                 'started_at': row['started_at'],
                 'ended_at': row['ended_at']
             }
             items.append(item)
 
-        return {'total': total, 'items': items}
+        return {'total': total, 'limit': limit, 'offset': offset, 'items': items}
 
 
-@router.get('/games/stats')
+@router.get('/games/stats', include_in_schema=False)
+@router.get('/me/stats')
 def get_stats(user: dict = Depends(current_user)):
     with database(write=False) as db:
         cursor = db.cursor()
@@ -371,7 +377,7 @@ def admin_list_games(user_id: Optional[int] = Query(None), status: Optional[str]
             JOIN words w ON g.word_id = w.id
             JOIN users u ON g.user_id = u.id
             {where}
-            ORDER BY g.started_at DESC
+            ORDER BY g.started_at DESC, g.id DESC
             LIMIT ? OFFSET ?
         ''', params + [limit, offset])
 
@@ -435,31 +441,55 @@ def admin_get_game(game_id: int):
 
 
 @router.get('/admin/logs', dependencies=[Depends(admin)])
-def admin_list_logs(user_id: Optional[int] = Query(None), game_id: Optional[int] = Query(None), status: Optional[str] = Query(None), limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0)):
-    with database(write=False) as db:
-        cursor = db.cursor()
+def admin_list_logs(
+    user_id: Optional[int] = Query(None),
+    game_id: Optional[int] = Query(None),
+    status: Optional[str] = Query(None),
+    limit: int = Query(100, ge=1, le=100),
+    before: Optional[str] = Query(None, pattern=r'^[0-9]{4}-[0-9]{2}-[0-9]{2}:[1-9][0-9]{0,18}$'),
+    offset: Optional[int] = Query(None, ge=0),
+):
+    if before is not None and offset is not None:
+        fail(400, 'INVALID_CURSOR', 'before와 offset을 함께 사용할 수 없습니다.')
 
-        where = 'WHERE 1=1'
-        params = []
-        if user_id:
-            where += ' AND user_id = ?'
-            params.append(user_id)
-        if game_id:
-            where += ' AND game_id = ?'
-            params.append(game_id)
-        if status:
-            where += ' AND status = ?'
-            params.append(status)
+    where = 'WHERE 1=1'
+    params = []
+    for column, value in (('user_id', user_id), ('game_id', game_id), ('status', status)):
+        if value is not None:
+            where += f' AND {column} = ?'
+            params.append(value)
 
-        cursor.execute(f'SELECT COUNT(*) as cnt FROM ai_call_logs {where}', params)
-        total = cursor.fetchone()['cnt']
+    with database() as db:
+        if before is not None:
+            # SQLite uses its immutable log ID in place of a JSONL line number.
+            day, log_id = before.split(':')
+            anchor = db.execute(
+                'SELECT created_at, id FROM ai_call_logs WHERE id = ?', (log_id,)
+            ).fetchone()
+            if anchor is None or anchor['created_at'][:10] != day:
+                fail(400, 'INVALID_CURSOR', '유효하지 않은 로그 커서입니다.')
+            where += ' AND (created_at, id) < (?, ?)'
+            params.extend(anchor)
 
-        cursor.execute(f'''
-            SELECT request_id, user_id, game_id, model, status, latency_ms, error_code, intent, confidence, reason, created_at
+        query = f'''
+            SELECT id, request_id, user_id, game_id, model, status, latency_ms,
+                   error_code, intent, confidence, reason, created_at
             FROM ai_call_logs {where}
-            ORDER BY created_at DESC
-            LIMIT ? OFFSET ?
-        ''', params + [limit, offset])
+            ORDER BY created_at DESC, id DESC
+        '''
+        # Older clients explicitly send offset, including on the first page.
+        if offset is not None:
+            total = db.execute(f'SELECT COUNT(*) FROM ai_call_logs {where}', params).fetchone()[0]
+            rows = db.execute(query + ' LIMIT ? OFFSET ?', [*params, limit, offset]).fetchall()
+            page = {'total': total}
+        else:
+            rows = db.execute(query + ' LIMIT ?', [*params, limit + 1]).fetchall()
+            next_cursor = None
+            if len(rows) > limit:
+                rows.pop()
+                last = rows[-1]
+                next_cursor = f"{last['created_at'][:10]}:{last['id']}"
+            page = {'limit': limit, 'next_cursor': next_cursor}
 
-        items = [dict(row) for row in cursor.fetchall()]
-        return {'total': total, 'items': items}
+        page['items'] = [{key: row[key] for key in row.keys() if key != 'id'} for row in rows]
+        return page

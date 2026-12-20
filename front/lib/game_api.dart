@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'platform_native.dart' if (dart.library.html) 'platform_web.dart' as platform;
 
 typedef Json = Map<String, dynamic>;
+typedef LogPosition = ({String? before, int? offset});
+typedef LogPage = ({List<Json> items, LogPosition? next});
 
 class ApiError implements Exception {
   const ApiError(this.status, this.message, {this.code, this.requestId});
@@ -118,18 +120,20 @@ class GameApi {
         },
       };
 
+  static String screenStatus(String status) => switch (status) {
+        'in_progress' => 'active',
+        'failed' => 'failure',
+        'given_up' => 'give_up',
+        _ => status,
+      };
+
   // Keep the existing screen model stable for the local FastAPI and team API.
   Json game(Json data) {
     if (!team) return data;
     return {
       ...data,
       'game_id': data['id'].toString(),
-      'status': switch (data['status']) {
-        'in_progress' => 'active',
-        'failed' => 'failure',
-        'given_up' => 'give_up',
-        _ => data['status'],
-      },
+      'status': screenStatus(data['status'] as String),
       if (data.containsKey('messages'))
         'questions': rows(data, 'messages').map(_turn).toList(),
     };
@@ -157,6 +161,31 @@ class GameApi {
       ...game(gameData),
       'questions': [for (final seq in order) turns[seq]!]
     };
+  }
+
+  Future<LogPage> adminLogs(String userId, {LogPosition? position}) async {
+    final path = Uri(path: '/admin/logs', queryParameters: {
+      'user_id': userId,
+      if (team) 'limit': '100',
+      if (position?.before case final cursor?) 'before': cursor,
+      if (position?.offset case final offset?) 'offset': offset.toString(),
+    });
+    final data = await request(path.toString());
+    final items = rows(data, team ? 'items' : 'logs');
+    LogPosition? next;
+    if (data.containsKey('next_cursor')) {
+      final cursor = data['next_cursor'];
+      if (cursor is String && cursor.isNotEmpty) {
+        next = (before: cursor, offset: null);
+      }
+    } else if (data['total'] case final int total) {
+      // The existing test server returns a total instead of a cursor.
+      final offset = (position?.offset ?? 0) + items.length;
+      if (items.isNotEmpty && offset < total) {
+        next = (before: null, offset: offset);
+      }
+    }
+    return (items: items, next: next);
   }
 
   Future<List<Json>> listing(String path, String localKey,
@@ -254,9 +283,13 @@ class _DemoApi {
     if (uri.path == '/admin/logs') return page(const []);
     if (uri.path == '/admin/games' ||
         (uri.path == '/games' && method == 'GET')) {
-      return page(visible.map(_summary).toList());
+      final status = uri.queryParameters['status'];
+      return page(visible
+          .where((game) => status == null || game['status'] == status)
+          .map(_summary)
+          .toList());
     }
-    if (uri.path == '/games/stats') {
+    if (uri.path == '/me/stats') {
       final counts = {
         for (final status in ['success', 'failed', 'given_up', 'in_progress'])
           status: visible.where((g) => g['status'] == status).length

@@ -63,14 +63,16 @@ enum Screen {
 }
 
 class GameApp extends StatefulWidget {
-  const GameApp({super.key});
+  const GameApp({super.key, this.api});
+
+  final GameApi? api;
 
   @override
   State<GameApp> createState() => _GameAppState();
 }
 
 class _GameAppState extends State<GameApp> {
-  final api = GameApi();
+  late final api = widget.api ?? GameApi();
   final authForm = GlobalKey<FormState>();
   final email = TextEditingController();
   final password = TextEditingController();
@@ -81,7 +83,9 @@ class _GameAppState extends State<GameApp> {
   Json? game;
   Json? selectedUser;
   Json stats = {};
+  HistoryFilter historyFilter = HistoryFilter.all;
   List<Json> games = [], users = [], logs = [];
+  LogPosition? nextLogPosition;
   List<Json> availableCategories = [];
   Screen screen = Screen.login;
   bool loading = true;
@@ -200,7 +204,9 @@ class _GameAppState extends State<GameApp> {
                             games = [];
                             users = [];
                             logs = [];
+                            nextLogPosition = null;
                             stats = {};
+                            historyFilter = HistoryFilter.all;
                             this.resetInput();
                             go(Screen.login, replace: true);
                           }),

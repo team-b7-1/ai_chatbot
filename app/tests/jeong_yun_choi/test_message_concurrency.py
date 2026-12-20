@@ -66,6 +66,44 @@ class MessageConcurrencyTests(unittest.TestCase):
         self.engine.dispose()
         self.temp_dir.cleanup()
 
+    def test_duplicate_request_does_not_log_save_failure(self):
+        """같은 요청의 동시 처리는 저장 실패 대신 중복 처리로 기록한다."""
+        with Session(self.engine) as session:
+            game = session.get(Game, self.game_id)
+            game.used_count = 0
+            session.add(game)
+            session.commit()
+
+        barrier = threading.Barrier(2)
+
+        def fake_ai(**kwargs):
+            """두 질문의 AI 응답 시점을 맞춘다."""
+            barrier.wait(timeout=10)
+            return {"intent": "question", "reply": "YES", "is_correct": False}
+
+        def send_question(_):
+            """같은 요청 키로 질문을 보낸다."""
+            with TestClient(self.app) as client:
+                return client.post(
+                    f"/api/games/{self.game_id}/messages",
+                    json={"content": "다리가 있어?"},
+                    headers={"Idempotency-Key": "same-key"},
+                )
+
+        with patch("app.llm.call_log.log_event") as log:
+            with patch("app.services.messages.call_ai_for_message", side_effect=fake_ai):
+                with ThreadPoolExecutor(max_workers=2) as executor:
+                    responses = list(executor.map(send_question, range(2)))
+
+        self.assertEqual([response.status_code for response in responses], [200, 200])
+        events = [call.args[0] for call in log.call_args_list]
+        self.assertIn("db_save_skipped", events)
+        self.assertNotIn("db_save_fail", events)
+
+        with Session(self.engine) as session:
+            self.assertEqual(session.get(Game, self.game_id).used_count, 1)
+            self.assertEqual(len(session.exec(select(GameMessage)).all()), 1)
+
     def test_concurrent_different_requests_do_not_exceed_limit(self):
         """19회 상태에서 동시 요청 두 개가 20회를 초과하지 않는다."""
         barrier = threading.Barrier(2)

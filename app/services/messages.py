@@ -238,13 +238,26 @@ def process_new_message(
         session.commit()
 
     except IntegrityError:
-        # 동시에 같은 키가 저장됐다면 변경을 취소하고 기존 결과를 확인한다.
+        # 변경을 취소하고 먼저 저장된 같은 요청이 있는지 확인한다.
         session.rollback()
-        call_log.log_event("db_save_fail", level="ERROR", request_id=request_id,
-                           user_id=user_id, game_id=game_id)
-        return replay_or_raise_ended(
-            session, game_id, user_id, idempotency_key, integrity_error=True
+        try:
+            response = replay_or_raise_ended(
+                session, game_id, user_id, idempotency_key, integrity_error=True
+            )
+        except AppError:
+            # 기존 결과가 없으면 저장 실패를 기록한다.
+            call_log.log_event(
+                "db_save_fail", level="ERROR", request_id=request_id,
+                user_id=user_id, game_id=game_id,
+            )
+            raise
+
+        # 다른 요청이 먼저 저장한 경우 중복 요청으로 기록한다.
+        call_log.log_event(
+            "db_save_skipped", request_id=request_id,
+            user_id=user_id, game_id=game_id, reason="duplicate_request",
         )
+        return response
     except Exception:
         session.rollback()
         call_log.log_event("db_save_fail", level="ERROR", request_id=request_id,

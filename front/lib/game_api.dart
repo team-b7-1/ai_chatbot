@@ -166,7 +166,7 @@ class GameApi {
   Future<LogPage> adminLogs(String userId, {LogPosition? position}) async {
     final path = Uri(path: '/admin/logs', queryParameters: {
       'user_id': userId,
-      if (team) 'limit': '100',
+      if (team) 'limit': '20',
       if (position?.before case final cursor?) 'before': cursor,
       if (position?.offset case final offset?) 'offset': offset.toString(),
     });

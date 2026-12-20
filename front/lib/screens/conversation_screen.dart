@@ -28,6 +28,14 @@ extension _ConversationScreen on _GameAppState {
                 ),
                 const SizedBox(height: 6),
                 Text('AI · ${turn['reply']}'),
+                // 관리자 게임 상세(13번)에만 판단 근거가 내려온다.
+                if (turn['reason'] != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    '근거 · ${turn['reason']}',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
               ],
             ),
           ),

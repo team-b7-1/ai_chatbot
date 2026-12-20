@@ -111,7 +111,7 @@ class AdminGameDetailResponse(BaseModel):
 
 
 class AdminAiLogItem(BaseModel):
-    """AI 호출 로그 한 줄. 로그 파일의 13개 항목 그대로 (API 명세 5장 14번)."""
+    """AI 호출 로그 한 줄. 로그 파일의 14개 항목 그대로 (API 명세 5장 14번)."""
 
     created_at: str | None  # 로그에 적힌 한국 시각 그대로 (예: 2026-12-15T19:28:23+09:00)
     request_id: str | None
@@ -125,7 +125,8 @@ class AdminAiLogItem(BaseModel):
     intent: str | None
     reply: str | None
     confidence: float | None
-    reason: str | None
+    reason: str | None  # 성공한 호출의 판단 근거
+    detail: str | None  # 실패한 호출의 사유. 이 항목이 생기기 전의 로그에는 없어서 null
 
 
 class AdminAiLogPageResponse(BaseModel):

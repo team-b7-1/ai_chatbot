@@ -47,6 +47,7 @@ FIELDS = (
     "reply",
     "confidence",
     "reason",
+    "detail",       # 실패한 줄에만 값이 있다. 왜 실패했는지 (예: "confidence가 0~1의 숫자가 아니다")
 )
 
 _lock = threading.Lock()  # 여러 요청이 동시에 써도 줄이 섞이지 않게 한다
@@ -303,4 +304,4 @@ def log_ai_call(func):
 def _record(event: str, level: str, values: dict) -> None:
     """LLM 호출 1번의 결과를 서버 로그와 로그 파일 양쪽에 남긴다."""
     log_event(event, level=level, **{k: v for k, v in values.items() if k not in _FILE_ONLY})
-    write_ai_call(**values)  # FIELDS에 없는 값(detail)은 write_ai_call이 버린다
+    write_ai_call(**values)  # FIELDS에 없는 값은 write_ai_call이 버린다

@@ -11,8 +11,17 @@ from app.llm.clients import AIError, AITimeoutError
 from app.models import Game, GameMessage
 from app.repositories.categories import get_category_by_id
 from app.repositories.games import get_user_game, reserve_game_turn
-from app.repositories.messages import get_message_by_key
+from app.repositories.messages import get_game_messages, get_message_by_key
 from app.repositories.words import get_word_by_id
+
+
+def load_message_history(session: Session, game_id: int) -> list[dict[str, str]]:
+    """현재 게임의 이전 문답을 AI에 전달할 형식으로 구성한다."""
+    messages = get_game_messages(session, game_id)
+    return [
+        {"question": message.content, "answer": message.reply}
+        for message in messages
+    ]
 
 
 # API 명세 6장: AI에 전달할 게임 정답 정보 준비

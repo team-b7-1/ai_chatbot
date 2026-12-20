@@ -1,6 +1,6 @@
 """백엔드가 부르는 AI 파트의 입구 (docs/api-spec.md 6장).
 
-입력 하나를 LLM에 보내고 (이전 문답은 보내지 않는다), 응답 JSON을 검증한 뒤 계약의 반환 dict로 바꿔 돌려준다.
+입력 하나를 LLM에 보내고 (history를 주면 이전 문답도 함께 보낸다), 응답 JSON을 검증한 뒤 계약의 반환 dict로 바꿔 돌려준다.
 LLM 응답 JSON의 모양과 변환 규칙은 docs/prompt-spec.md 3~5장.
 LLM을 부를 때마다 로그를 남긴다. 로그 코드는 여기 없고 @log_ai_call이 한다 (app/llm/call_log.py).
 """
@@ -29,14 +29,19 @@ def answer_turn(
     request_id: str,
     user_id: int,
     game_id: int,
+    history: list[dict] | None = None,
 ) -> dict:
     """성공하면 계약의 7개 키를 가진 dict를 돌려준다.
+
+    history는 같은 게임의 이전 문답이다 (CM71-89). 오래된 것부터: [{"question": "포유류야?", "answer": "YES"}, ...]
+    question은 사용자가 입력한 글, answer는 그때 돌려준 답 코드(YES | NO | UNANSWERABLE)다. 정답 단어가 아니다.
+    주지 않으면 이번 입력만 보낸다.
 
     실패하면 AITimeoutError (10초 초과) 또는 AIError (호출 실패, 형식 오류 1회 재시도 후)를 던진다.
     """
     client = get_llm_client()
     system = render_system_prompt(answer, category, aliases)
-    user_message = build_user_message(user_input)
+    user_message = build_user_message(user_input, history)
     deadline = time.perf_counter() + TIMEOUT_SECONDS
     format_error = None
 

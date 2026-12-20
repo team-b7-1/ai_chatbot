@@ -144,8 +144,8 @@ LLM은 입력 하나에 JSON 객체 하나를 돌려준다. 이 JSON은 AI 파�
 - [ ] 욕설을 답변 불가(`RULE_VIOLATION`)로 처리: 게임 규칙 4.1에 없는 내용 (김병현 님 확인)
 - [ ] 부정형으로 대상을 지목한 입력("기린은 아니지?")의 예시를 프롬프트에 넣을지 ([게임 규칙 3.1](game-rules.md#31-처리-흐름)은 질문으로 본다)
 - [ ] `reason` 앞에 `[type] `을 붙이는 형식에 대한 동의 (최정윤 님, 신윤식 님)
-- [ ] API 명세 14번 응답에 `attempt`, `reply` 추가 (8장). 12/15 회의에서 요청
-- [ ] AI 호출 로그를 읽는 방법 (8장). 12/15 회의에서 확정
+- [x] API 명세 14번 응답에 `attempt`, `reply` 추가 (8장). CM71-81에서 확정
+- [x] AI 호출 로그를 읽는 방법 (8장). CM71-81에서 커서 방식으로 확정, CM71-95에서 구현
 
 ## 8. AI 호출 로그 파일
 
@@ -192,23 +192,41 @@ AI를 부를 때마다 JSON 로그 파일에 1줄 남긴다 (12/12 회의 결정
 
 - `intent`, `reply`, `confidence`, `reason`은 성공한 줄에만 값이 있다. 실패한 줄에서는 `null`이다.
 - `attempt`는 같은 `request_id` 안에서 몇 번째 호출인지다.
-- [API 명세 14번](api-spec.md#14-get-apiadminlogs) 응답의 11개 필드에 `attempt`, `reply`를 더한 13개다.
+- [API 명세 14번](api-spec.md#14-get-apiadminlogs) 응답의 `items` 한 개와 같은 13개다.
 - 사용자 입력은 넣지 않는다. `game_messages`에 저장되므로 `request_id`로 찾는다. 예외로 끝난 호출의 입력은 남지 않는다.
 
-### 읽는 방법 (제안, 12/15 회의에서 확정)
+### 읽는 방법
 
-백엔드는 파일을 직접 읽지 않고 함수를 부른다.
+백엔드는 파일을 직접 읽지 않고 함수를 부른다 (CM71-81, CM71-95).
 
 ```python
-from app.llm.call_log import read_ai_calls
+from app.llm.call_log import InvalidCursorError, read_ai_calls
 
-read_ai_calls(user_id=None, game_id=None, request_id=None, status=None) -> list[dict]
+read_ai_calls(user_id=None, game_id=None, request_id=None, status=None, limit=100, before=None) -> dict
+# {"items": [...], "next_cursor": "2026-12-15:57"}
 ```
 
-- 준 조건에 모두 맞는 줄을 오래된 것부터 돌려준다. 조건을 주지 않으면 전부 돌려준다.
-- 호출할 때마다 모든 날짜 파일을 처음부터 읽는다.
+- `user_id`, `game_id`, `request_id`, `status`: 준 조건에 모두 맞는 줄만 돌려준다. 조건을 주지 않으면 전부가 대상이다.
+- `items`는 **최신 것부터**다. 한 개의 모양은 위 "한 줄의 필드" 13개 그대로다.
+- `limit`: 한 번에 돌려줄 개수. `None`이면 제한 없이 전부 돌려준다.
+- `before`: 이전 결과의 `next_cursor`. 그 위치보다 오래된 줄부터 돌려준다. `None`이면 가장 최신부터.
+- `next_cursor`: `items`의 마지막 줄 위치. 더 오래된 줄이 없으면 `None`.
+- 최신 날짜 파일부터 `limit`개가 찰 때까지만 읽는다.
+
+커서는 `<파일 날짜>:<줄 번호>`다. 예: `2026-12-15:57`은 `2026-12-15.jsonl`의 57번째 줄. 줄 번호는 첫 줄이 1이고, 빈 줄과 깨진 줄도 센다. 파일은 끝에 붙이기만 하므로 줄 번호가 바뀌지 않는다.
+
+`before`가 잘못됐으면 `InvalidCursorError`(`ValueError`를 상속)를 던진다.
+
+| 경우 | 예 |
+|---|---|
+| 형식이 틀림 | `abc`, `2026-12-15` |
+| 달력에 없는 날짜 | `2026-13-40:5` |
+| 줄 번호가 0 이하 | `2026-12-15:0` |
+| 그 위치에 로그가 없음 | 그 날짜의 파일이 없음, 줄 번호가 파일의 줄 수보다 큼 |
+
+`next_cursor`는 항상 실제로 돌려준 줄의 위치라서, 받은 값을 그대로 넘기면 이 예외는 나지 않는다.
 
 | 관리자 API | 쓰는 방법 |
 |---|---|
-| 13번 `GET /api/admin/games/{game_id}` | `read_ai_calls(game_id=..., status="success")`로 받아서, 메시지의 `request_id`와 같은 줄의 `reason`을 붙인다 |
-| 14번 `GET /api/admin/logs` | 쿼리의 `user_id`, `game_id`, `status`를 그대로 넘기고, 결과에 `limit`, `offset`을 적용한다 |
+| 13번 `GET /api/admin/games/{game_id}` | `read_ai_calls(game_id=..., status="success", limit=None)["items"]`로 그 게임의 줄을 전부 받아서, 메시지의 `request_id`와 같은 줄의 `reason`을 붙인다 |
+| 14번 `GET /api/admin/logs` | 쿼리의 `user_id`, `game_id`, `status`, `limit`, `before`를 그대로 넘기고, 결과에 `limit`을 붙여 응답한다. `InvalidCursorError`는 400 `INVALID_CURSOR`로 바꾼다 |

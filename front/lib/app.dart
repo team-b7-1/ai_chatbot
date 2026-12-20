@@ -78,6 +78,7 @@ class _GameAppState extends State<GameApp> {
   final password = TextEditingController();
   final nickname = TextEditingController();
   final question = TextEditingController();
+  final questionFocus = FocusNode();
   final conversation = ScrollController();
   Json? user;
   Json? game;
@@ -114,6 +115,7 @@ class _GameAppState extends State<GameApp> {
       controller.dispose();
     }
     conversation.dispose();
+    questionFocus.dispose();
     super.dispose();
   }
 

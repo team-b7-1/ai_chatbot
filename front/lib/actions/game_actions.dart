@@ -47,6 +47,7 @@ extension _GameActions on _GameAppState {
   Future<void> send() async {
     final content = question.text.trim();
     if (Policy.validateMessage(content) != null || loading) return;
+    final gameId = game!['game_id'];
     await run(() async {
       if (pendingQuestion != content || pendingId == null) {
         pendingQuestion = content;
@@ -67,11 +68,15 @@ extension _GameActions on _GameAppState {
       final data = await api.send(game!, content, pendingId);
       resetInput();
       showGame(data, replace: true);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && conversation.hasClients) {
-          conversation.jumpTo(conversation.position.maxScrollExtent);
-        }
-      });
+    });
+    // Wait for the input to be enabled again, including after a failed send.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || loading || screen != Screen.game ||
+          game?['game_id'] != gameId) return;
+      questionFocus.requestFocus();
+      if (error == null && conversation.hasClients) {
+        conversation.jumpTo(conversation.position.maxScrollExtent);
+      }
     });
   }
 

@@ -40,12 +40,14 @@ extension _ResultScreen on _GameAppState {
                       },
                 child: const Text('한 판 더'),
               ),
+              const SizedBox(height: 12),
               OutlinedButton(
                 onPressed: loading
                     ? null
                     : () => refreshScreen(() => go(Screen.detail)),
                 child: const Text('이 판의 대화 보기'),
               ),
+              const SizedBox(height: 12),
               TextButton(
                 onPressed: loading ? null : history,
                 child: const Text('내 기록 보기'),

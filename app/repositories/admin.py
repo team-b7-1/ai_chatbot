@@ -53,3 +53,18 @@ def find_games(session: Session, user_id: int | None, status: str | None, limit:
         .limit(limit)
     )
     return session.exec(statement).all()
+
+
+
+
+# API 명세 5장 13번 : 게임 대화 내용
+def find_game(session: Session, game_id: int):
+    """게임 하나를 카테고리·정답 단어·사용자와 함께 찾는다. 없으면 None. 결과: (Game, Category, Word, User)"""
+    statement = (
+        select(Game, Category, Word, User)
+        .join(Category, Game.category_id == Category.id)
+        .join(Word, Game.word_id == Word.id)
+        .join(User, Game.user_id == User.id)
+        .where(Game.id == game_id)
+    )
+    return session.exec(statement).first()

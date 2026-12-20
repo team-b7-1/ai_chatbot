@@ -5,6 +5,7 @@ from unittest.mock import patch
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, SQLModel, create_engine, select
 
 from app.db import get_session
@@ -64,6 +65,35 @@ class MessageReplayApiTests(unittest.TestCase):
         """테스트에 사용한 연결을 정리한다."""
         self.client.close()
         self.engine.dispose()
+
+    @patch("app.llm.call_log.log_event")
+    @patch("app.services.messages.call_ai_for_message")
+    def test_request_and_save_logs(self, ai, log):
+        """질문 접수와 저장 성공을 같은 요청 번호로 기록한다."""
+        ai.return_value = {"intent": "question", "reply": "YES", "is_correct": False}
+        response = self.client.post(
+            f"/api/games/{self.game_id}/messages",
+            json={"content": "발이 있어?"},
+            headers={"Idempotency-Key": "log-success"},
+        )
+        self.assertEqual(response.status_code, 200)
+        events = {call.args[0]: call.kwargs for call in log.call_args_list}
+        self.assertIn("request_received", events)
+        self.assertIn("db_save_success", events)
+        self.assertEqual(events["request_received"]["request_id"],
+                         events["db_save_success"]["request_id"])
+
+    @patch("app.llm.call_log.log_event")
+    @patch("app.services.messages.call_ai_for_message")
+    def test_save_failure_log(self, ai, log):
+        """DB 저장에 실패하면 실패 로그를 기록한다."""
+        ai.return_value = {"intent": "question", "reply": "YES", "is_correct": False}
+        with patch("sqlmodel.Session.add_all", side_effect=IntegrityError("저장 실패", {}, Exception())):
+            response = self.client.post(
+                f"/api/games/{self.game_id}/messages", json={"content": "발이 있어?"}
+            )
+        self.assertEqual(response.status_code, 500)
+        self.assertIn("db_save_fail", [call.args[0] for call in log.call_args_list])
 
     def test_replay_returns_saved_message_without_charging(self):
         """같은 요청은 기존 문답을 반환하고 횟수를 다시 차감하지 않는다."""

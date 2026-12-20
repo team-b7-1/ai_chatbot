@@ -6,6 +6,7 @@ from sqlmodel import Session
 
 from app.errors import AppError
 from app.llm.answer_turn import answer_turn
+from app.llm import call_log
 from app.llm.clients import AIError, AITimeoutError
 from app.models import Game, GameMessage
 from app.repositories.categories import get_category_by_id
@@ -235,16 +236,24 @@ def process_new_message(
         )
         session.add_all([current_game, message])
         session.commit()
-        session.refresh(current_game)
-        session.refresh(message)
-        return build_message_response(current_game, message, answer)
 
     except IntegrityError:
         # 동시에 같은 키가 저장됐다면 변경을 취소하고 기존 결과를 확인한다.
         session.rollback()
+        call_log.log_event("db_save_fail", level="ERROR", request_id=request_id,
+                           user_id=user_id, game_id=game_id)
         return replay_or_raise_ended(
             session, game_id, user_id, idempotency_key, integrity_error=True
         )
     except Exception:
         session.rollback()
+        call_log.log_event("db_save_fail", level="ERROR", request_id=request_id,
+                           user_id=user_id, game_id=game_id)
         raise
+
+    # 저장이 확정된 경우에만 성공 로그를 기록한다.
+    call_log.log_event("db_save_success", request_id=request_id,
+                       user_id=user_id, game_id=game_id, seq=seq)
+    session.refresh(current_game)
+    session.refresh(message)
+    return build_message_response(current_game, message, answer)

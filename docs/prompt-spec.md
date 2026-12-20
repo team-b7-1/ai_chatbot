@@ -38,7 +38,34 @@
 | `{category}` | 카테고리 이름. 예: `동물` | `answer_turn`의 `category` |
 | `{aliases}` | 정답으로 인정할 동의어 | `answer_turn`의 `aliases` |
 
-프롬프트가 가리키는 `<user_input>`은 시스템 프롬프트가 아니라 함께 보내는 메시지에 담는다. `answer_turn`의 `user_input`(이번 입력)만 `<user_input>` 태그로 감싸서 넣는다. 이전 문답은 보내지 않는다.
+프롬프트가 가리키는 `<user_input>`은 시스템 프롬프트가 아니라 함께 보내는 메시지에 담는다. `answer_turn`의 `user_input`(이번 입력)을 `<user_input>` 태그로 감싸서 넣는다.
+
+`answer_turn`에 `history`(같은 게임의 이전 문답)를 주면 `<history>` 블록을 `<user_input>` 앞에 붙여 함께 보낸다 (CM71-82 설계, CM71-89 검증). 주지 않거나 빈 리스트면 이번 입력만 보낸다.
+
+```python
+history = [
+    {"question": "포유류야?", "answer": "YES"},
+    {"question": "얼룩말이야?", "answer": "NO"},
+]
+```
+
+| 키 | 값 |
+|---|---|
+| `question` | 사용자가 입력한 글 그대로 (`game_messages.content`) |
+| `answer` | 그때 돌려준 답 코드. `YES`, `NO`, `UNANSWERABLE` 중 하나 (`game_messages.reply`). 정답 단어가 아니다 |
+
+- 같은 게임에 저장된 문답만, `seq`가 작은 것부터 담는다. 이번 입력은 넣지 않는다.
+- LLM 호출은 그대로 1번이고, 반환값 7개 키도 그대로다.
+
+```
+<history>
+1. 포유류야? → YES
+2. 얼룩말이야? → NO
+</history>
+<user_input>
+그럼 목이 길어?
+</user_input>
+```
 
 ### 게임 규칙과의 대응
 

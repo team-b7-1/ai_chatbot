@@ -33,6 +33,18 @@ def render_system_prompt(
     )
 
 
-def build_user_message(user_input: str) -> str:
-    """이번 입력을 <user_input> 태그로 감싼다. 이전 문답은 보내지 않는다."""
-    return "<user_input>\n" + user_input + "\n</user_input>"
+def build_user_message(user_input: str, history: list[dict] | None = None) -> str:
+    """이번 입력을 <user_input> 태그로 감싼다. history가 있으면 <history> 블록을 그 앞에 붙인다.
+
+    history는 같은 게임의 이전 문답이다. 오래된 것부터: [{"question": "포유류야?", "answer": "YES"}, ...]
+    question은 사용자가 입력한 글, answer는 그때 돌려준 답 코드(YES | NO | UNANSWERABLE)다. 정답 단어가 아니다.
+    만들어지는 블록:
+        <history>
+        1. 포유류야? → YES
+        </history>
+    """
+    message = "<user_input>\n" + user_input + "\n</user_input>"
+    if not history:
+        return message
+    lines = [f"{i}. {turn['question']} → {turn['answer']}" for i, turn in enumerate(history, start=1)]
+    return "<history>\n" + "\n".join(lines) + "\n</history>\n" + message

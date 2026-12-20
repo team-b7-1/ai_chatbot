@@ -9,7 +9,7 @@ Codyssey Term Project "웹 기반 AI 챗봇 서비스 개발" (팀 b7-1) 결과�
 | API | https://cm71-api.unbrdn.me (상태 확인: [`/api/health`](https://cm71-api.unbrdn.me/api/health)) |
 | 저장소 | https://github.com/team-b7-1/ai_chatbot |
 
-> 이 문서의 구현 상태는 2026-12-20 저녁 `develop` 기준이다.
+> 이 문서의 구현 상태는 2026-12-20 밤 `main` 기준이다.
 
 ## 1. 프로젝트 개요
 
@@ -84,8 +84,8 @@ docs/              명세와 팀 규칙
 | 10 | `GET /api/me/stats` | 필요 | 내 전적 | 배포됨 |
 | 11 | `GET /api/admin/users` | 관리자 | 사용자 목록 | 배포됨 |
 | 12 | `GET /api/admin/games` | 관리자 | 게임 기록 (사용자·상태로 거르기) | 배포됨 |
-| 13 | `GET /api/admin/games/{game_id}` | 관리자 | 게임 상세와 AI 판단 근거 | 미구현 |
-| 14 | `GET /api/admin/logs` | 관리자 | AI 호출 로그 | 미구현 (로그를 읽는 함수까지 준비됨) |
+| 13 | `GET /api/admin/games/{game_id}` | 관리자 | 게임 상세와 AI 판단 근거 | 배포됨 |
+| 14 | `GET /api/admin/logs` | 관리자 | AI 호출 로그 (최신순, 커서 방식) | 배포됨 |
 | 15 | `GET /api/health` | - | 배포 확인 | 배포됨 |
 
 **예시 1. 로그인**
@@ -197,7 +197,7 @@ curl http://127.0.0.1:8000/api/health
 | 대상 | 방식 |
 |---|---|
 | 프론트 | `develop`에 `front/` 변경이 머지되면 GitHub Actions(`.github/workflows/deploy-front.yml`)가 빌드해 Cloudflare Pages에 올린다 |
-| 백엔드 | 오라클 VM에서 Docker Compose로 실행하고 Cloudflare Tunnel로 연결한다. 머지 후 서버에서 `git pull`과 `docker compose --profile tunnel up --build -d`를 실행한다 |
+| 백엔드 | 오라클 VM에서 Docker Compose로 실행하고 Cloudflare Tunnel로 연결한다. 서버는 `main` 브랜치를 받는다. `main`에 머지한 뒤 서버에서 `git pull`과 `docker compose --profile tunnel up --build -d`를 실행한다 |
 
 서버를 새로 만드는 순서, DB 백업과 복원은 [`deploy/README.md`](deploy/README.md)에 있다.
 
@@ -312,7 +312,8 @@ AI 호출 기록은 판단 근거까지 포함해 날짜별 파일(`<AI_CALL_LOG
 - 프론트를 Cloudflare Pages에 올리는 GitHub Actions (PR #25)
 - 예상 못 한 예외의 500 공통 응답, 비밀번호 해시 동시 실행 제한 (PR #27~#29)
 - 컨테이너 로그 크기 제한, DB 매일 백업, 읽기 전용 DB 보기 도구 (PR #30~#32)
-- README 작성, API 명세와 `.env.example` 갱신 (PR #38)
+- README 작성, API 명세와 `.env.example` 갱신 (PR #38, #46)
+- 문제 해결 기록 문서 (PR #50)
 
 **김병현**
 
@@ -321,6 +322,7 @@ AI 호출 기록은 판단 근거까지 포함해 날짜별 파일(`<AI_CALL_LOG
 - 회원가입·로그인·내 정보 API, JWT, Argon2 비밀번호 해시, `get_current_user`와 관리자 확인, 공통 에러 응답 (PR #20)
 - 관리자 사용자 목록·게임 기록 API (PR #41)
 - 모든 응답의 `X-Request-ID` 헤더와 에러 본문 `request_id` (PR #43)
+- 관리자 게임 상세(AI 판단 근거 포함)·AI 호출 로그 API (PR #52)
 
 **최정윤**
 
@@ -328,6 +330,7 @@ AI 호출 기록은 판단 근거까지 포함해 날짜별 파일(`<AI_CALL_LOG
 - 게임 시작 API, 카테고리 목록 API와 테스트 (PR #23)
 - 질문·정답 입력과 중복 차감 방지 (PR #35), 게임 상세·포기 (PR #36), 게임 목록·전적 (PR #37)
 - 요청·저장 서버 로그, 중복 요청과 저장 실패 로그 구분 (PR #35, #42)
+- 같은 게임의 이전 문답을 AI에 전달 (PR #48)
 
 **이아인**
 
@@ -335,6 +338,8 @@ AI 호출 기록은 판단 근거까지 포함해 날짜별 파일(`<AI_CALL_LOG
 - AI 호출 코드(`answer_turn`), 응답 검증과 재시도, 프롬프트 테스트 스크립트, AI 호출 로그 파일과 서버 로그 (PR #18)
 - Gemini 클라이언트, AI 환경 변수 정리 (PR #12, #17, #24)
 - 관리자 AI 호출 로그의 커서 페이지네이션 설계와 커서 조회 함수 (PR #44)
+- 이전 문답을 넣기 전후의 판정 비교와 프롬프트 반영 (PR #49)
+- `confidence`가 글자로 와도 받도록 응답 검증 수정 (PR #51)
 
 **이나현**
 

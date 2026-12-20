@@ -5,12 +5,14 @@
 | 항목 | 값 |
 |---|---|
 | VM | `cm71-backend`, `VM.Standard.E2.1.Micro` (x86, 메모리 1GB), Ubuntu 24.04 Minimal |
-| 코드 위치 | `/home/ubuntu/cm71` (develop 브랜치) |
+| 코드 위치 | `/home/ubuntu/cm71` (`main` 브랜치. 12/20부터. 그 전에는 `develop`) |
 | 설정 | `/home/ubuntu/cm71/.env` (권한 600, 저장소에 올리지 않음) |
 | DB | Docker 볼륨 `cm71_backend-data`의 `app.db` |
 | 백업 | `/home/ubuntu/backups`, 매일 04:00(KST), 7일 보관 |
 
-## 변경 반영 (develop 머지 후)
+## 변경 반영 (main 머지 후)
+
+서버는 `main`을 받는다. `develop`에만 머지된 변경은 `main`에 반영한 뒤에 배포한다.
 
 ```bash
 ssh ubuntu@<VM IP> 'cd ~/cm71 && git pull -q && docker compose --profile tunnel up --build -d'
@@ -31,7 +33,7 @@ ssh ubuntu@<VM IP> 'cd ~/cm71 && git pull -q && docker compose --profile tunnel 
    ```
 3. 코드와 `.env`
    ```bash
-   git clone -b develop https://github.com/team-b7-1/ai_chatbot.git ~/cm71
+   git clone -b main https://github.com/team-b7-1/ai_chatbot.git ~/cm71
    cp ~/cm71/.env.example ~/cm71/.env && chmod 600 ~/cm71/.env
    ```
    `.env`에 `JWT_SECRET_KEY`(`openssl rand -hex 32`), `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `AI_PROVIDER`와 키, `TUNNEL_TOKEN`(Cloudflare 대시보드 Networking > Tunnels > `cm71-api`)을 채운다. 키는 채팅이나 저장소에 붙이지 않는다.

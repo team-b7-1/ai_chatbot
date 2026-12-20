@@ -413,7 +413,7 @@ GET /api/admin/logs?user_id=1&limit=100&before=2026-12-15:57
 
 ## 6. AI 파트 내부 함수 계약
 
-AI 파트(이아인)는 HTTP API가 아니라 백엔드가 부르는 함수를 만든다. 매 입력을 따로 묻는다. 이전 문답은 보내지 않는다 (12/12 회의 결정). 무엇을 어떻게 판단하는지는 [game-rules 3·4·7장](game-rules.md#7-시스템-프롬프트), 여기서는 주고받는 모양만 정한다.
+AI 파트(이아인)는 HTTP API가 아니라 백엔드가 부르는 함수를 만든다. 입력마다 한 번씩 부르고, 같은 게임의 이전 문답을 `history`로 함께 보낸다 (12/20 변경. 12/12 회의에서는 보내지 않기로 했으나, CM71-89에서 넣기 전후를 비교한 뒤 바꿨다). 무엇을 어떻게 판단하는지는 [game-rules 3·4·7장](game-rules.md#7-시스템-프롬프트), 여기서는 주고받는 모양만 정한다.
 
 ```python
 def answer_turn(
@@ -424,6 +424,7 @@ def answer_turn(
     request_id: str,        # 로그 공통 필드
     user_id: int,           # 로그 공통 필드
     game_id: int,           # 로그 공통 필드
+    history: list[dict] | None = None,  # 같은 게임의 이전 문답, 오래된 것부터. [{"question": "포유류야?", "answer": "YES"}, ...]
 ) -> dict:
     # 성공 시
     return {
@@ -439,6 +440,7 @@ def answer_turn(
 ```
 
 - `CORRECT`는 이 함수가 아니라 백엔드가 붙인다.
+- `history`의 `question`은 사용자가 입력한 글, `answer`는 그때 돌려준 답 코드(`YES` | `NO` | `UNANSWERABLE`)다. 정답 단어는 넣지 않는다. 첫 입력에는 빈 목록을 준다. 문답이 쌓일수록 한 번에 보내는 양이 늘어 토큰을 더 쓴다.
 - AI를 부를 때마다 JSON 로그 파일에 1줄 남긴다. 성공, 시간 초과, 오류, 형식 오류 재시도를 모두 남긴다 (DB 테이블은 쓰지 않음, 12/12 회의 결정).
 - `.env`의 `AI_PROVIDER=mock`이면 키 없이 가짜 결과를 돌려준다. 실제 AI는 Gemini 예정 (제공자 값·키 이름은 이아인이 정함). 백엔드·프론트는 AI 파트가 끝나기 전에도 mock으로 전체 흐름을 테스트한다.
 
@@ -447,7 +449,7 @@ def answer_turn(
 1. 입력 검증, 본인 게임인지 확인
 2. `Idempotency-Key`가 있고 이미 저장된 키면 저장된 결과를 그대로 응답하고 끝 (차감 없음)
 3. 게임이 진행 중인지 확인. 끝났으면 409 `GAME_ENDED`
-4. `answer_turn` 호출 (이 안에서 AI 호출 로그 기록). 예외면 게임 기록 저장·차감 없이 502/504. AI 호출 기록에는 실패가 남는다
+4. 같은 게임의 저장된 문답을 순서대로 읽어 `history`를 만들고 `answer_turn` 호출 (이 안에서 AI 호출 로그 기록). 예외면 게임 기록 저장·차감 없이 502/504. AI 호출 기록에는 실패가 남는다
 5. `used_count + 1` (아래 "동시에 온 입력" 방식으로)
 6. `is_correct`면 `reply = CORRECT`, 게임 `success`. 아니고 `used_count`가 20이면 게임 `failed`
    (정답 여부는 LLM 판단만 쓴다. 판정 함수로 다시 확인하지 않음, 12/14 회의)

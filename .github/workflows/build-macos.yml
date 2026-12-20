@@ -1,0 +1,54 @@
+name: Flutter macOS Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      api_origin:
+        description: FastAPI origin
+        type: string
+        default: https://cm71-api.unbrdn.me
+  # Run the PoC before the workflow is available on the default branch.
+  push:
+    branches: [feature/CM71-86-macos-build]
+    paths: ['.github/workflows/build-macos.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: front
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.2'
+          channel: stable
+
+      - name: Build macOS release
+        env:
+          GAME_API_ORIGIN: ${{ inputs.api_origin || 'https://cm71-api.unbrdn.me' }}
+        run: make macos
+
+      - name: Verify and package iMac app
+        run: |
+          app=build/projects/macos/build/macos/Build/Products/Release/korean_ai_chatbot.app
+          binary="$app/Contents/MacOS/korean_ai_chatbot"
+          test -x "$binary"
+          plutil -lint "$app/Contents/Info.plist"
+          lipo -archs "$binary"
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/korean_ai_chatbot-macos.zip"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ${{ runner.temp }}/korean_ai_chatbot-macos.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 7

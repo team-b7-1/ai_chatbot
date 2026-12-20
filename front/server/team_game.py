@@ -3,7 +3,7 @@ from pydantic import BaseModel, Field, field_validator
 import json
 import logging
 from time import monotonic
-from typing import Optional
+from typing import Literal, Optional
 
 from .team_store import LIMIT, database, current_user, admin, now, fail
 from .team_ai import answer_turn, AIError, AITimeoutError
@@ -258,7 +258,12 @@ def get_game(game_id: int, user: dict = Depends(current_user)):
 
 
 @router.get('/games')
-def list_games(user: dict = Depends(current_user), status: Optional[str] = Query(None), limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0)):
+def list_games(
+    user: dict = Depends(current_user),
+    status: Literal["success", "failed", "given_up", "in_progress"] | None = None,
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+):
     with database(write=False) as db:
         cursor = db.cursor()
 
@@ -272,14 +277,14 @@ def list_games(user: dict = Depends(current_user), status: Optional[str] = Query
         total = cursor.fetchone()['cnt']
 
         cursor.execute(f'''
-            SELECT g.id, g.status, g.used_count, g.started_at, g.ended_at,
+            SELECT g.id, g.status, g.used_count, g.max_count, g.started_at, g.ended_at,
                    c.code AS category_code, c.name AS category_name,
                    w.word
             FROM games g
             JOIN categories c ON g.category_id = c.id
             JOIN words w ON g.word_id = w.id
             {where}
-            ORDER BY g.started_at DESC
+            ORDER BY g.started_at DESC, g.id DESC
             LIMIT ? OFFSET ?
         ''', params + [limit, offset])
 
@@ -290,17 +295,18 @@ def list_games(user: dict = Depends(current_user), status: Optional[str] = Query
                 'category': {'code': row['category_code'], 'name': row['category_name']},
                 'status': row['status'],
                 'used_count': row['used_count'],
-                'max_count': 20,
+                'max_count': row['max_count'],
                 'answer': row['word'] if row['status'] != 'in_progress' else None,
                 'started_at': row['started_at'],
                 'ended_at': row['ended_at']
             }
             items.append(item)
 
-        return {'total': total, 'items': items}
+        return {'total': total, 'limit': limit, 'offset': offset, 'items': items}
 
 
-@router.get('/games/stats')
+@router.get('/games/stats', include_in_schema=False)
+@router.get('/me/stats')
 def get_stats(user: dict = Depends(current_user)):
     with database(write=False) as db:
         cursor = db.cursor()
@@ -371,7 +377,7 @@ def admin_list_games(user_id: Optional[int] = Query(None), status: Optional[str]
             JOIN words w ON g.word_id = w.id
             JOIN users u ON g.user_id = u.id
             {where}
-            ORDER BY g.started_at DESC
+            ORDER BY g.started_at DESC, g.id DESC
             LIMIT ? OFFSET ?
         ''', params + [limit, offset])
 

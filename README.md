@@ -355,3 +355,4 @@ AI 호출 기록은 판단 근거까지 포함해 날짜별 파일(`<AI_CALL_LOG
 | [Git 전략](docs/git-strategy.md) | 브랜치, 커밋 메시지, PR·merge 규칙 |
 | [Jira 사용 규칙](docs/jira-rules.md) | 에픽·작업 구조, 상태, 산출물 남기는 법 |
 | [서버 배포](deploy/README.md) | 서버 구성, 배포 명령, DB 백업·복원·보기 |
+| [문제 해결 기록](docs/troubleshooting.md) | 겪은 문제의 증상, 로그, 원인, 해결 |

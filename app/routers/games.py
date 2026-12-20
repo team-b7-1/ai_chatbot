@@ -28,7 +28,9 @@ router = APIRouter(prefix="/api/games", tags=["게임"])
 
 @router.get("")
 def read_games(
+    # 조회할 게임 상태를 선택한다. 생략하면 전체 상태를 조회한다.
     status: Literal["in_progress", "success", "failed", "given_up"] | None = None,
+    # 한 번에 가져올 게임 수와 건너뛸 게임 수를 정한다.
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     user: User = Depends(get_current_user),

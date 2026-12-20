@@ -5,12 +5,16 @@ from app.models import Game, Word
 
 def list_user_games(session, user_id, status, limit, offset):
     """본인의 게임을 조건에 맞춰 최근 시작 순으로 조회한다."""
+    # 로그인한 사용자의 게임만 조회한다.
     conditions = [Game.user_id == user_id]
+    # 상태가 선택된 경우 해당 상태를 조회 조건에 추가한다.
     if status is not None:
         conditions.append(Game.status == status)
+    # 페이지를 나누기 전 조건에 맞는 전체 게임 수를 센다.
     total = session.exec(
         select(func.count()).select_from(Game).where(*conditions)
     ).one()
+    # 최근 게임부터 정렬하고 요청한 페이지의 게임만 가져온다.
     games = session.exec(
         select(Game).where(*conditions)
         .order_by(Game.started_at.desc(), Game.id.desc())

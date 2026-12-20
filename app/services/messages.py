@@ -150,8 +150,9 @@ def call_ai_for_message(
     request_id: str,
     user_id: int,
     game_id: int,
+    history: list[dict[str, str]],
 ) -> dict:
-    """이번 입력을 AI 함수에 전달하고 호출 오류를 공통 오류로 바꾼다."""
+    """이번 입력과 이전 문답을 AI에 전달하고 호출 오류를 공통 오류로 바꾼다."""
     try:
         return answer_turn(
             category=category,
@@ -161,6 +162,7 @@ def call_ai_for_message(
             request_id=request_id,
             user_id=user_id,
             game_id=game_id,
+            history=history,
         )
     except AITimeoutError as error:
         raise AppError(504, "AI_TIMEOUT", "AI 응답 시간이 초과됐습니다.") from error
@@ -202,6 +204,7 @@ def process_new_message(
     """AI 판단 후 문답과 게임 상태를 하나의 트랜잭션으로 저장한다."""
     game_id, user_id = game.id, game.user_id
     category, answer, aliases = load_answer_context(session, game)
+    history = load_message_history(session, game_id)
 
     # AI 응답을 기다리는 동안 DB 트랜잭션을 열어 두지 않는다.
     session.rollback()
@@ -214,6 +217,7 @@ def process_new_message(
             request_id=request_id,
             user_id=user_id,
             game_id=game_id,
+            history=history,
         )
     except AppError as error:
         # AI 오류가 발생한 뒤 게임이 포기됐는지 다시 확인한다.

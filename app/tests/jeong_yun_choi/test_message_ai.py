@@ -17,6 +17,7 @@ class MessageAiTests(unittest.TestCase):
             "request_id": "request-1",
             "user_id": 1,
             "game_id": 1,
+            "history": [{"question": "포유류야?", "answer": "YES"}],
         }
 
     @patch("app.services.messages.answer_turn")

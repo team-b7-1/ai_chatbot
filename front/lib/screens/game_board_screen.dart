@@ -97,6 +97,7 @@ extension _GameBoardScreen on _GameAppState {
                             child: TextField(
                               style: inputTextStyle,
                               controller: question,
+                              focusNode: questionFocus,
                               enabled: !loading,
                               textInputAction: TextInputAction.send,
                               decoration: const InputDecoration(
